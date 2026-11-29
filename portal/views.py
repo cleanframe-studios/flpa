@@ -6381,6 +6381,7 @@ def attendance_view(request):
     role_name = role_profile.role.lower() if role_profile else ''
     user_groups = {name.lower() for name in request.user.groups.values_list('name', flat=True)}
     can_edit_saved_attendance = request.user.is_superuser or role_name == 'admin' or 'admin' in user_groups
+    admin_edit_mode = can_edit_saved_attendance and filter_data.get('admin_edit_mode') == '1'
     if role_profile and role_profile.role == 'teacher':
         classrooms = teacher_record.assigned_class.all() if teacher_record else ClassRoom.objects.none()
     else:
@@ -6634,6 +6635,7 @@ def attendance_view(request):
         'attendance_statuses': attendance_statuses,
         'attendance_marked_count': attendance_marked_count,
         'can_edit_saved_attendance': can_edit_saved_attendance,
+        'admin_edit_mode': admin_edit_mode,
         'selected_period': selected_period,
         'period_choices': Attendance.PERIOD_CHOICES,
         'register_feedback': register_feedback,

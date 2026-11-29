@@ -33,6 +33,7 @@
                     <button type="button" onclick="closeAttendanceFilters()" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white bg-white/80 text-xl shadow-sm" aria-label="Close filters">&times;</button>
                 </div>
                 <form id="attendance-filter-form" method="get" novalidate class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <input type="hidden" name="admin_edit_mode" value="{% if admin_edit_mode %}1{% else %}0{% endif %}">
                     <div>
                         <label for="attendance-session" class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-600">Session</label>
                         <select id="attendance-session" name="session" required class="w-full rounded-xl border border-white bg-white/80 px-3 py-3 text-sm shadow-sm">
@@ -310,7 +311,9 @@ document.getElementById('unsavedAttendanceModal')?.addEventListener('click', eve
             if (value) url.searchParams.set(key, value);
             else url.searchParams.delete(key);
         }
-        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+        const historyUrl = new URL(url);
+        historyUrl.searchParams.delete('admin_edit_mode');
+        window.history.replaceState({}, '', historyUrl.pathname + historyUrl.search + historyUrl.hash);
         return url;
     }
 
@@ -405,6 +408,15 @@ document.getElementById('unsavedAttendanceModal')?.addEventListener('click', eve
     termSelect.addEventListener('change', rebuildWeeksAndDays);
 
     region.addEventListener('click', async event => {
+        const editButton = event.target.closest('[data-enable-attendance-editing]');
+        if (editButton) {
+            filterForm.elements.admin_edit_mode.value = '1';
+            const saveMode = region.querySelector('#attendance-save-form [name="admin_edit_mode"]');
+            if (saveMode) saveMode.value = '1';
+            loadRegister(updateAttendanceUrl());
+            return;
+        }
+
         const periodButton = event.target.closest('[data-attendance-period]');
         if (periodButton) {
             if (!await confirmDiscardAttendanceChanges()) return;

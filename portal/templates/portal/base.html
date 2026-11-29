@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>FUTURE LEADERS PRIVATE ACADEMY</title>
 
-    <link rel="stylesheet" href="{% static 'portal/css/global.css' %}?v=20261017-dropdown-performance-fix">
+    <link rel="stylesheet" href="{% static 'portal/css/global.css' %}?v=20261129-pwa-navigation-2">
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -307,29 +307,6 @@
             #portal-header { height: 4.5rem; padding: 0 1rem; }
             #portal-header > div:last-child { gap: .5rem; }
             #portal-header .profile-chip { padding: .35rem; }
-        }
-
-        @media (display-mode: standalone), (display-mode: fullscreen) {
-            #app-global-branding,
-            #portal-header,
-            #sidebar,
-            #sidebar-overlay,
-            #portal-footer {
-                display: none !important;
-            }
-            #app-layout-wrapper {
-                margin-top: 0 !important;
-            }
-            #standalone-app-header {
-                display: flex !important;
-                height: calc(4rem + env(safe-area-inset-top)) !important;
-                padding-top: env(safe-area-inset-top) !important;
-            }
-            #main-content-area {
-                padding: calc(3rem + env(safe-area-inset-top)) 1rem 4.5rem;
-                scroll-padding-top: calc(3rem + env(safe-area-inset-top));
-                scroll-padding-bottom: 4.5rem;
-            }
         }
 
         @media (min-width: 768px) {
@@ -912,7 +889,7 @@
 
     <!-- Footer -->
     {% if messages %}
-    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-3 pointer-events-none">
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-3 pointer-events-none" aria-live="polite" aria-atomic="false">
         {% for message in messages %}
         <div class="toast-message pointer-events-auto max-w-sm w-[320px] rounded-2xl border px-4 py-3 bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-white/20 dark:border-slate-700/20 shadow-2xl opacity-0 translate-x-4 transition-all duration-300 ease-out active:scale-95
             {% if message.tags == 'success' %} text-emerald-800 border-l-4 border-l-emerald-500 bg-emerald-50/80{% elif message.tags == 'error' %} text-red-700 border-l-4 border-l-red-500 bg-red-50/80{% elif message.tags == 'warning' %} text-amber-800 border-l-4 border-l-amber-500 bg-amber-50/80{% else %} text-sky-800 border-l-4 border-l-sky-500 bg-sky-50/80{% endif %}">
@@ -1652,6 +1629,49 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     {% endif %}
 });
+</script>
+<script>
+(function () {
+    var nav = document.querySelector('.bottom-app-nav');
+    if (!nav) return;
+
+    nav.addEventListener('click', function (event) {
+        var link = event.target.closest('a.standalone-app-tab');
+        if (!link || event.defaultPrevented || event.button !== 0 ||
+            event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+            link.target === '_blank') return;
+
+        nav.querySelectorAll('.standalone-app-tab.is-active').forEach(function (tab) {
+            tab.classList.remove('is-active');
+            tab.removeAttribute('aria-current');
+        });
+        link.classList.add('is-active');
+        link.setAttribute('aria-current', 'page');
+    });
+
+    var viewport = window.visualViewport;
+    var mobileViewport = window.matchMedia('(max-width: 767px)');
+    var standaloneMode = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches ||
+        window.navigator.standalone === true;
+    if (!viewport || !mobileViewport.matches || !standaloneMode) return;
+
+    function updateKeyboardState() {
+        var active = document.activeElement;
+        var isEditable = active && (
+            active.isContentEditable ||
+            /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)
+        );
+        var keyboardVisible = isEditable && window.innerHeight - viewport.height > 140;
+        document.body.classList.toggle('virtual-keyboard-open', Boolean(keyboardVisible));
+    }
+
+    viewport.addEventListener('resize', updateKeyboardState);
+    document.addEventListener('focusin', updateKeyboardState);
+    document.addEventListener('focusout', function () {
+        window.setTimeout(updateKeyboardState, 100);
+    });
+    window.addEventListener('orientationchange', updateKeyboardState);
+})();
 </script>
 <script>
 if ('serviceWorker' in navigator) {

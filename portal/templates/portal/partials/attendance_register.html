@@ -25,14 +25,20 @@
         <input type="hidden" name="week" value="{{ selected_week.pk }}">
         <input type="hidden" name="day" value="{{ selected_day }}">
         <input type="hidden" name="period" value="{{ selected_period }}">
+        <input type="hidden" name="admin_edit_mode" value="{% if admin_edit_mode %}1{% else %}0{% endif %}">
 
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 <span data-attendance-summary class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700">
                     <span data-attendance-save-status>{% if register_feedback %}Saved · {% endif %}{{ attendance_complete_days }}/5 days finalized</span>
                 </span>
-                {% if can_edit_saved_attendance %}<span class="rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-700">Admin editing enabled</span>{% endif %}
+                {% if can_edit_saved_attendance %}<span class="rounded-full {% if admin_edit_mode %}bg-indigo-50 text-indigo-700{% else %}bg-slate-100 text-slate-600{% endif %} px-2.5 py-1 text-[10px] font-bold">{% if admin_edit_mode %}Admin editing enabled{% else %}View only{% endif %}</span>{% endif %}
             </div>
+            {% if can_edit_saved_attendance and not admin_edit_mode %}
+            <button type="button" data-enable-attendance-editing class="inline-flex min-h-10 items-center justify-center rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-800">Enable editing</button>
+            {% elif can_edit_saved_attendance %}
+            <span class="sr-only" role="status">Attendance editing is enabled.</span>
+            {% endif %}
         </div>
 
         <div class="attendance-week-scroll overflow-x-auto rounded-2xl border border-slate-200 bg-white">
@@ -59,7 +65,7 @@
                         <td class="border-b border-slate-100 px-2 py-2 text-center {% if day.is_future or day.is_holiday %}bg-slate-50/80{% endif %}">
                             {% for student_day in student.week_attendance %}
                             {% if student_day.day == day.index %}
-                                {% if day.is_future or day.is_holiday or day.is_locked and not can_edit_saved_attendance %}
+                                {% if day.is_future or day.is_holiday or day.is_locked and not can_edit_saved_attendance or can_edit_saved_attendance and not admin_edit_mode %}
                                     {% if student_day.status == 'Present' %}
                                     <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700" title="Present" aria-label="Present"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="m5 12 4 4L19 6"/></svg></span>
                                     {% elif student_day.status == 'Absent' %}
@@ -93,10 +99,10 @@
 
         <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <div class="flex items-center gap-2">
-                {% if request.user.is_superuser and attendance_marked_count %}
+                {% if request.user.is_superuser and attendance_marked_count and admin_edit_mode %}
                 <button type="button" onclick="openClearAttendanceModal()" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100">Clear day</button>
                 {% endif %}
-                <button type="submit" class="rounded-xl bg-gradient-to-r from-blue-900 via-blue-800 to-slate-900 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-950/20 transition hover:from-blue-950 hover:via-blue-900 hover:to-slate-950">Save week</button>
+                <button type="submit" {% if can_edit_saved_attendance and not admin_edit_mode %}disabled aria-disabled="true"{% endif %} class="rounded-xl bg-gradient-to-r from-blue-900 via-blue-800 to-slate-900 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-950/20 transition hover:from-blue-950 hover:via-blue-900 hover:to-slate-950 disabled:cursor-not-allowed disabled:opacity-50">Save week</button>
             </div>
         </div>
     </form>

@@ -3789,7 +3789,12 @@ class AttendanceSessionWorkflowTests(TestCase):
 
         partial = self.client.get(
             reverse('attendance'),
-            {'classroom': self.classroom.pk, 'week': self.week.pk, 'day': timezone.localdate().weekday()},
+            {
+                'classroom': self.classroom.pk,
+                'week': self.week.pk,
+                'day': timezone.localdate().weekday(),
+                'admin_edit_mode': '1',
+            },
             HTTP_X_REQUESTED_WITH='XMLHttpRequest',
         )
         self.assertTemplateUsed(partial, 'portal/partials/attendance_register.html')
@@ -3824,6 +3829,33 @@ class AttendanceSessionWorkflowTests(TestCase):
         self.assertContains(response, 'data-register-load-spinner')
         self.assertContains(response, 'Loading register…')
         self.assertContains(response, '#globalToastContainer { z-index: 12001; }')
+
+    def test_admin_attendance_is_read_only_until_editing_is_enabled(self):
+        filters = {
+            'classroom': self.classroom.pk,
+            'week': self.week.pk,
+            'day': min(timezone.localdate().weekday(), 4),
+        }
+        response = self.client.get(reverse('attendance'), filters)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context['admin_edit_mode'])
+        self.assertContains(response, 'View only')
+        self.assertContains(response, 'data-enable-attendance-editing')
+        self.assertContains(response, 'disabled aria-disabled="true"')
+        self.assertNotContains(response, f'name="status_{self.student.pk}_')
+
+        filters['admin_edit_mode'] = '1'
+        editable = self.client.get(
+            reverse('attendance'),
+            filters,
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+
+        self.assertTrue(editable.context['admin_edit_mode'])
+        self.assertContains(editable, 'Admin editing enabled')
+        self.assertContains(editable, f'name="status_{self.student.pk}_')
+        self.assertNotContains(editable, 'data-enable-attendance-editing')
 
     def test_attendance_morning_and_afternoon_are_separate_and_binary(self):
         attendance_day = timezone.localdate().weekday()
