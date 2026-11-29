@@ -79,6 +79,7 @@ MIDDLEWARE = [
     'portal.middleware.InactiveStaffMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'portal.middleware.PortalNavigationMiddleware',
 ]
 
 ROOT_URLCONF = 'future_leaders_academy.urls'

@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>FUTURE LEADERS PRIVATE ACADEMY</title>
 
-    <link rel="stylesheet" href="{% static 'portal/css/global.css' %}?v=20261129-pwa-navigation-2">
+    <link rel="stylesheet" href="{% static 'portal/css/global.css' %}?v=20261129-spa-shell-1">
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -313,9 +313,13 @@
             #sidebar-overlay, #mobile-sidebar-btn { display: none; }
         }
     </style>
+    <!-- portal-navigation:head:start -->
     {% block extra_css %}{% endblock %}
+    <!-- portal-navigation:head:end -->
 </head>
 <body class="font-sans antialiased flex flex-col min-h-screen justify-between">
+    <div id="portal-navigation-progress" aria-hidden="true"></div>
+    <div id="portal-navigation-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
     <style>
         @keyframes appSplashLogo { 0% { opacity: 0; transform: scale(.72); } 65% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: scale(1); } }
@@ -621,7 +625,7 @@
                         <button id="mobile-sidebar-btn" type="button" onclick="toggleMobileSidebar()" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 shadow-sm" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation menu">
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                         </button>
-                        <h1 id="page-title" class="text-xl font-bold text-slate-800 tracking-tight">
+                        <h1 id="page-title" aria-live="polite" class="text-xl font-bold text-slate-800 tracking-tight">
                             {% block page_title %}Admin Portal{% endblock %}
                         </h1>
                     </div>
@@ -798,9 +802,10 @@
                 }
                 </script>
 
-                <!-- SINGLE CONTENT BLOCK -->
+                <!-- portal-navigation:content:start -->
                 {% block content %}
                 {% endblock %}
+                <!-- portal-navigation:content:end -->
 
     {% if user.is_authenticated and request.resolver_match and request.resolver_match.url_name != 'login' and 'password' not in request.resolver_match.url_name %}
                 </main>
@@ -812,7 +817,8 @@
     {% endif %}
 
     {% if user.is_authenticated and request.resolver_match and request.resolver_match.url_name != 'login' and 'password' not in request.resolver_match.url_name %}
-    <nav class="bottom-app-nav fixed inset-x-3 bottom-3 z-[10000] hidden items-center justify-around gap-1 rounded-2xl border border-white/40 bg-white/80 p-2 shadow-2xl shadow-slate-950/20 backdrop-blur-xl md:hidden" aria-label="App navigation">
+    <nav id="bottom-app-nav" class="bottom-app-nav fixed inset-x-3 bottom-3 z-[10000] hidden items-center justify-around gap-1 rounded-2xl border border-white/40 bg-white/80 p-2 shadow-2xl shadow-slate-950/20 backdrop-blur-xl md:hidden" aria-label="App navigation">
+        <span class="nav-active-indicator" aria-hidden="true"></span>
         {% if request.user.is_superuser or not request.user.account_profile or request.user.account_profile.role == 'admin' or request.user.account_profile.role == 'principal' %}
         <a href="{% url 'dashboard' %}" aria-current="{% if request.resolver_match.url_name == 'dashboard' %}page{% endif %}" class="standalone-app-tab flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-2 py-2 text-slate-600 transition hover:bg-blue-50 hover:text-blue-700 {% if request.resolver_match.url_name == 'dashboard' %}is-active{% endif %}">
             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="1.8" d="M4 13h6V4H4v9Zm0 7h6v-3H4v3Zm10 0h6v-9h-6v9Zm0-16v3h6V4h-6Z"/></svg><span class="text-[10px] font-bold">Dashboard</span>
@@ -888,6 +894,8 @@
     {% endif %}
 
     <!-- Footer -->
+    <div id="portal-global-messages">
+    <!-- portal-navigation:messages:start -->
     {% if messages %}
     <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-3 pointer-events-none" aria-live="polite" aria-atomic="false">
         {% for message in messages %}
@@ -911,6 +919,8 @@
         {% endfor %}
     </div>
     {% endif %}
+    <!-- portal-navigation:messages:end -->
+    </div>
 
     <footer id="portal-footer" class="text-center text-white/60 text-xs sm:text-sm py-4 bg-black/20 border-t border-white/10 backdrop-blur-md font-medium tracking-wide">
         &copy; 2026 FUTURE LEADERS PRIVATE ACADEMY. Powered by Cleanframe Software.
@@ -1651,9 +1661,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var viewport = window.visualViewport;
     var mobileViewport = window.matchMedia('(max-width: 767px)');
-    var standaloneMode = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches ||
-        window.navigator.standalone === true;
-    if (!viewport || !mobileViewport.matches || !standaloneMode) return;
+    if (!viewport || !mobileViewport.matches) return;
 
     function updateKeyboardState() {
         var active = document.activeElement;
@@ -1692,7 +1700,9 @@ if ('serviceWorker' in navigator) {
     a[href="{% url 'cbt_results' %}"] { display: none !important; }
 </style>
 {% endif %}{% endwith %}{% endif %}
+<!-- portal-navigation:scripts:start -->
 {% block extra_js %}{% endblock %}
+<!-- portal-navigation:scripts:end -->
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('#staff-more-drawer .app-command-section button').forEach(function (button) {
@@ -1792,5 +1802,6 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 })();
 </script>
+<script src="{% static 'portal/js/portal-navigation.js' %}?v=20261129-spa-shell-1"></script>
 </body>
 </html>
