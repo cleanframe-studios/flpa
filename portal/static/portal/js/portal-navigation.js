@@ -111,7 +111,6 @@
 
     function skeletonMarkup(url, label) {
         var path = url.pathname.toLowerCase();
-        var heading = escapeHTML(label || 'Loading page');
         var headingBlock = '<div class="portal-skeleton-block portal-skeleton-heading"></div>' +
             '<div class="portal-skeleton-block portal-skeleton-copy"></div>';
         var summaryCards = '<div class="portal-skeleton-grid portal-skeleton-grid-3">' +
@@ -123,11 +122,27 @@
             skeletonRows(5, 4) + '</div>';
         var content;
 
-        if (/attend/.test(path)) {
+        if (/dashboard/.test(path)) {
+            content = '<div class="portal-skeleton-card portal-skeleton-dashboard-hero">' + headingBlock +
+                '<div class="portal-skeleton-controls"><span class="portal-skeleton-avatar"></span>' +
+                '<span class="portal-skeleton-block portal-skeleton-button"></span></div></div>' +
+                summaryCards + '<div class="portal-skeleton-grid portal-skeleton-grid-2">' +
+                '<div class="portal-skeleton-card"><div class="portal-skeleton-block portal-skeleton-heading"></div>' +
+                '<span class="portal-skeleton-block portal-skeleton-chart"></span></div>' +
+                '<div class="portal-skeleton-card"><div class="portal-skeleton-block portal-skeleton-heading"></div>' +
+                skeletonRows(4, 1) + '</div></div>' + table;
+        } else if (/attend/.test(path)) {
             content = '<div class="portal-skeleton-grid portal-skeleton-grid-2">' +
                 '<div class="portal-skeleton-card">' + headingBlock + '<div class="portal-skeleton-controls">' +
                 '<span class="portal-skeleton-block"></span><span class="portal-skeleton-block"></span></div></div>' +
                 '<div class="portal-skeleton-card">' + headingBlock + '<span class="portal-skeleton-block portal-skeleton-stat"></span></div></div>' + table;
+        } else if (/bursary|fee|payment|payroll|salary|defaulter|ledger|invoice/.test(path)) {
+            content = '<div class="portal-skeleton-card"><div class="portal-skeleton-controls">' +
+                '<span class="portal-skeleton-block portal-skeleton-select"></span>' +
+                '<span class="portal-skeleton-block portal-skeleton-select"></span>' +
+                '<span class="portal-skeleton-block portal-skeleton-search"></span>' +
+                '<span class="portal-skeleton-block portal-skeleton-button"></span></div></div>' +
+                summaryCards + table;
         } else if (/student|parent|teacher|staff|directory/.test(path)) {
             content = '<div class="portal-skeleton-card"><div class="portal-skeleton-controls">' +
                 '<span class="portal-skeleton-block portal-skeleton-search"></span>' +
@@ -149,7 +164,11 @@
                 '<div class="portal-skeleton-card">' + headingBlock + skeletonRows(4, 1) + '</div>' +
                 '<div class="portal-skeleton-card">' + headingBlock + skeletonRows(3, 1) + '</div></div>';
         } else {
-            content = summaryCards +
+            content = '<div class="portal-skeleton-card"><div class="portal-skeleton-controls">' +
+                '<span class="portal-skeleton-block portal-skeleton-select"></span>' +
+                '<span class="portal-skeleton-block portal-skeleton-select"></span>' +
+                '<span class="portal-skeleton-block portal-skeleton-button"></span></div></div>' +
+                summaryCards +
                 '<div class="portal-skeleton-grid portal-skeleton-grid-2">' +
                 '<div class="portal-skeleton-card"><div class="portal-skeleton-block portal-skeleton-heading"></div>' +
                 '<span class="portal-skeleton-block portal-skeleton-chart"></span></div>' +
@@ -157,9 +176,9 @@
                 skeletonRows(4, 1) + '</div></div>';
         }
 
-        return '<section class="portal-navigation-skeleton" aria-label="Loading ' + heading + '">' +
-            '<header class="portal-skeleton-header"><div><p class="portal-skeleton-block portal-skeleton-eyebrow"></p>' +
-            '<h2>' + heading + '</h2><p class="portal-skeleton-block portal-skeleton-copy"></p></div>' +
+        return '<section class="portal-navigation-skeleton" role="status" aria-label="Loading destination page">' +
+            '<header class="portal-skeleton-header" aria-hidden="true"><div><p class="portal-skeleton-block portal-skeleton-eyebrow"></p>' +
+            '<div class="portal-skeleton-block portal-skeleton-heading"></div><p class="portal-skeleton-block portal-skeleton-copy"></p></div>' +
             '<span class="portal-skeleton-block portal-skeleton-button"></span></header>' + content + '</section>';
     }
 
@@ -413,7 +432,8 @@
                     else script.textContent = source.textContent;
                     target.appendChild(script);
                 } else {
-                    script.textContent = source.textContent;
+                    script.textContent = source.hasAttribute('data-portal-script-scope') ?
+                        scopedPageScript(source.textContent, target) : source.textContent;
                     target.appendChild(script);
                     window.setTimeout(resolve, 0);
                 }
@@ -421,6 +441,36 @@
                 reject(error);
             }
         });
+    }
+
+    function scopedPageScript(source, target) {
+        var declarations = new Set();
+        var functions = /\bfunction\s+([A-Za-z_$][\w$]*)\s*\(/g;
+        var variables = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/g;
+        var match;
+
+        while ((match = functions.exec(source))) declarations.add(match[1]);
+        while ((match = variables.exec(source))) declarations.add(match[1]);
+        if (!declarations.size) return source;
+
+        var usedByInlineHandler = new Set();
+        var calls = /(^|[^.$\w])([A-Za-z_$][\w$]*)\s*\(/g;
+        target.querySelectorAll('*').forEach(function (element) {
+            Array.from(element.attributes).forEach(function (attribute) {
+                if (!/^on/i.test(attribute.name)) return;
+                calls.lastIndex = 0;
+                var call;
+                while ((call = calls.exec(attribute.value))) {
+                    if (declarations.has(call[2])) usedByInlineHandler.add(call[2]);
+                }
+            });
+        });
+
+        var exports = Array.from(usedByInlineHandler).map(function (name) {
+            return 'if (typeof ' + name + ' === "function") window[' +
+                JSON.stringify(name) + '] = ' + name + ';';
+        }).join('\n');
+        return '(function () {\n' + source + '\n' + exports + '\n}).call(window);';
     }
 
     async function executeScripts(scripts, sequence) {
@@ -648,6 +698,57 @@
         navigate(url, link.textContent.trim());
     }
 
+    function getGetFormURL(form, submitter) {
+        if (!form || !contentArea.contains(form) || form.dataset.portalNavigation === 'off' ||
+            form.closest('[data-portal-navigation="off"]') ||
+            form.querySelector('input[type="file"]:not(:disabled)')) return null;
+
+        var method = ((submitter && submitter.hasAttribute('formmethod') ?
+            submitter.formMethod : form.method) || 'get').toLowerCase();
+        var target = (submitter && submitter.hasAttribute('formtarget') ?
+            submitter.formTarget : form.target) || '_self';
+        if (method !== 'get' || (target && target.toLowerCase() !== '_self')) return null;
+
+        var action = submitter && submitter.hasAttribute('formaction') ?
+            submitter.formAction : (form.action || window.location.href);
+        var url;
+        try {
+            url = new URL(action, window.location.href);
+        } catch (error) {
+            return null;
+        }
+        if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol)) return null;
+
+        var entries = [];
+        var names = new Set();
+        new FormData(form).forEach(function (value, name) {
+            if (typeof value !== 'string') return;
+            entries.push([name, value]);
+            names.add(name);
+        });
+        if (submitter && submitter.name && !submitter.disabled) {
+            entries.push([submitter.name, submitter.value]);
+            names.add(submitter.name);
+        }
+        names.forEach(function (name) { url.searchParams.delete(name); });
+        entries.forEach(function (entry) { url.searchParams.append(entry[0], entry[1]); });
+        url.hash = '';
+        return url;
+    }
+
+    function handleGetForm(form, submitter, event) {
+        if (event && event.defaultPrevented) return false;
+        var url = getGetFormURL(form, submitter);
+        if (!url) return false;
+        if (event) event.preventDefault();
+        navigate(url, 'filtered results');
+        return true;
+    }
+
+    function handleFormSubmit(event) {
+        handleGetForm(event.target, event.submitter, event);
+    }
+
     function handleRetry(event) {
         var retry = event.target instanceof Element ? event.target.closest('[data-portal-retry]') : null;
         if (!retry) return;
@@ -711,9 +812,15 @@
 
     ensureHistoryEntry();
     document.addEventListener('click', handleClick);
+    document.addEventListener('submit', handleFormSubmit);
     document.addEventListener('click', handleRetry);
     window.addEventListener('popstate', handlePopState);
     window.addEventListener('resize', function () { moveActiveIndicator(mobileNav.querySelector('.standalone-app-tab.is-active')); });
+    var nativeFormSubmit = HTMLFormElement.prototype.submit;
+    HTMLFormElement.prototype.submit = function () {
+        if (handleGetForm(this)) return;
+        return nativeFormSubmit.call(this);
+    };
     initializePage();
     document.addEventListener('DOMContentLoaded', initializePage, { once: true });
 })();
