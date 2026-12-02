@@ -154,7 +154,7 @@
         #attendance-register-content, .attendance-modal, .attendance-modal-panel { transition: none; }
     }
 </style>
-<script>
+<script data-portal-script-scope>
 function openAttendanceModal(modal, focusSelector) {
     if (!modal) return;
     window.clearTimeout(modal.closeTimer);
@@ -406,6 +406,13 @@ document.getElementById('unsavedAttendanceModal')?.addEventListener('click', eve
         rebuildWeeksAndDays();
     });
     termSelect.addEventListener('change', rebuildWeeksAndDays);
+
+    filterForm.addEventListener('change', event => {
+        if (!event.target.matches('select[name="session"], select[name="term"], select[name="classroom"], select[name="week"]')) return;
+        Promise.resolve().then(() => {
+            if (filterForm.isConnected) filterForm.requestSubmit();
+        });
+    });
 
     region.addEventListener('click', async event => {
         const editButton = event.target.closest('[data-enable-attendance-editing]');

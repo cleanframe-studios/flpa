@@ -11,15 +11,18 @@
     </header>
 
     <section>
-      {% if selected_term %}<form method="post" id="fetch-previous-term-form">{% csrf_token %}<input type="hidden" name="action" value="fetch_previous_term"><input type="hidden" name="session" value="{{ selected_session.pk }}"><input type="hidden" name="term" value="{{ selected_term.pk }}"></form>{% endif %}
-      <form method="get" class="grid gap-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-4 items-end">
+      <form method="get" data-portal-filter-target="#salary-profile-results" data-portal-filter-sync-targets="#salary-profile-filter-actions" class="grid gap-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-4 items-end">
         {% include 'portal/result_filter_combobox.html' with field_name='session' label='Session' selected_value=selected_session.pk selected_label=selected_session.name options=sessions %}
         {% include 'portal/result_filter_combobox.html' with field_name='term' label='Term' selected_value=selected_term.pk selected_label=selected_term.term_name options=terms %}
-        <button type="submit" class="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700">Load Salary Profiles</button>
-        {% if selected_term %}<button type="submit" form="fetch-previous-term-form" class="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-bold text-blue-700 hover:bg-blue-100">Fetch from previous term</button>{% endif %}
+        <div id="salary-profile-filter-actions" class="contents">
+          <button type="submit" class="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700">Load Salary Profiles</button>
+          {% if selected_term %}<button type="submit" form="fetch-previous-term-form" class="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-bold text-blue-700 hover:bg-blue-100">Fetch from previous term</button>{% endif %}
+        </div>
       </form>
     </section>
 
+    <div id="salary-profile-results" data-portal-filter-results>
+    {% if selected_term %}<form method="post" id="fetch-previous-term-form">{% csrf_token %}<input type="hidden" name="action" value="fetch_previous_term"><input type="hidden" name="session" value="{{ selected_session.pk }}"><input type="hidden" name="term" value="{{ selected_term.pk }}"></form>{% endif %}
     <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
       <div class="relative w-full sm:max-w-sm">
         <input type="text" id="staff-search-input" placeholder="Search by name, staff ID, or role..." class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm focus:border-emerald-500 focus:outline-none">
@@ -80,9 +83,6 @@
         </table>
       </div>
     </section>
-  </div>
-</div>
-
 <div id="salary-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/60 p-4 backdrop-blur-md">
   <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
     <div class="flex items-start justify-between">
@@ -123,13 +123,21 @@
 
 <div id="clear-salary-modal" class="fixed inset-0 z-[110] hidden items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md"><div class="w-full max-w-sm rounded-3xl border border-white/10 bg-slate-900 p-6 text-white shadow-2xl"><h2 class="text-lg font-black">Clear salary profile?</h2><p id="clear-salary-message" class="mt-2 text-sm text-slate-300"></p><form method="post" class="mt-6 flex justify-end gap-3">{% csrf_token %}<input type="hidden" name="action" value="clear_profile"><input type="hidden" name="profile_id" id="clear-salary-profile-id"><input type="hidden" name="user_id" id="clear-salary-user-id"><input type="hidden" name="session" value="{{ selected_session.pk }}"><input type="hidden" name="term" value="{{ selected_term.pk }}"><button type="button" onclick="closeClearSalaryModal()" class="rounded-xl border border-white/20 px-4 py-2 text-sm font-bold text-white hover:bg-white/10">Cancel</button><button type="submit" class="rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-500">Yes, Clear</button></form></div></div>
 
-<script>
-document.getElementById('staff-search-input').addEventListener('input', function () {
-  const query = this.value.trim().toLowerCase();
-  document.querySelectorAll('#staff-table-body .staff-row').forEach(function (row) {
-    row.style.display = row.dataset.search.includes(query) ? '' : 'none';
+    </div>
+  </div>
+</div>
+<script data-portal-script-scope>
+if (document.documentElement.dataset.salarySearchHandlerReady !== 'true') {
+  document.documentElement.dataset.salarySearchHandlerReady = 'true';
+  document.addEventListener('input', function (event) {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.id !== 'staff-search-input') return;
+    const query = input.value.trim().toLowerCase();
+    document.querySelectorAll('#staff-table-body .staff-row').forEach(function (row) {
+      row.style.display = row.dataset.search.includes(query) ? '' : 'none';
+    });
   });
-});
+}
 
 window.resultTermsMap = {{ terms_json|safe }};
 const salaryTermsMap = window.resultTermsMap && typeof window.resultTermsMap === 'object' ? window.resultTermsMap : {};
@@ -202,9 +210,12 @@ function closeSalaryModal() {
 }
 function openClearSalaryModal(profileId, userId, name) { document.getElementById('clear-salary-profile-id').value = profileId; document.getElementById('clear-salary-user-id').value = userId; document.getElementById('clear-salary-message').textContent = 'This removes the salary configuration for ' + name + ' in the selected term.'; document.getElementById('clear-salary-modal').classList.remove('hidden'); document.getElementById('clear-salary-modal').classList.add('flex'); }
 function closeClearSalaryModal() { document.getElementById('clear-salary-modal').classList.add('hidden'); document.getElementById('clear-salary-modal').classList.remove('flex'); }
-document.getElementById('salary-modal').addEventListener('click', function (event) {
-  if (event.target.id === 'salary-modal') closeSalaryModal();
-});
+if (document.documentElement.dataset.salaryModalBackdropReady !== 'true') {
+  document.documentElement.dataset.salaryModalBackdropReady = 'true';
+  document.addEventListener('click', function (event) {
+    if (event.target.id === 'salary-modal') closeSalaryModal();
+  });
+}
 </script>
 {% endblock %}
 

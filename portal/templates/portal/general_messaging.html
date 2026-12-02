@@ -27,7 +27,7 @@
           </div>
           <div>
             <label class="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Priority</label>
-            <select name="priority" class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-semibold">
+            <select name="priority" data-dropdown-variant="priority" class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-semibold">
               {% for value, label in priority_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
             </select>
           </div>
@@ -72,6 +72,18 @@
   </div>
 </div>
 <script>
+function initializePriorityDropdown() {
+    var prioritySelect = document.querySelector('select[name="priority"]');
+    if (prioritySelect && window.customizePortalSelect) {
+        window.customizePortalSelect(prioritySelect);
+    }
+}
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializePriorityDropdown, { once: true });
+} else {
+    initializePriorityDropdown();
+}
+
 document.addEventListener('DOMContentLoaded', function () {
     var audienceSelect = document.querySelector('[data-field-name="audience"] input[type="hidden"]');
     var classWrapper = document.getElementById('class-select-wrapper');

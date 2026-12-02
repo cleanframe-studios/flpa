@@ -807,6 +807,7 @@ class SubjectResult(models.Model):
     continuous_assessment = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     cbt_obj = models.DecimalField(max_digits=5, decimal_places=2, default=0, editable=False)
     theory = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    manual_exam_score = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     exam_total = models.DecimalField(max_digits=5, decimal_places=2, default=0, editable=False)
     total = models.DecimalField(max_digits=5, decimal_places=2, default=0, editable=False)
 
@@ -814,10 +815,12 @@ class SubjectResult(models.Model):
         constraints = [models.UniqueConstraint(fields=['student', 'term', 'subject'], name='unique_student_term_subject_result')]
 
     def save(self, *args, **kwargs):
+        use_cbt_scores = kwargs.pop('use_cbt_scores', True)
         self.continuous_assessment = min(max(self.continuous_assessment, 0), 30)
         self.cbt_obj = min(max(self.cbt_obj, 0), 30)
         self.theory = min(max(self.theory, 0), 40)
-        self.exam_total = self.cbt_obj + self.theory
+        self.manual_exam_score = min(max(self.manual_exam_score, 0), 70)
+        self.exam_total = self.cbt_obj + self.theory if use_cbt_scores else self.manual_exam_score
         self.total = self.continuous_assessment + self.exam_total
         super().save(*args, **kwargs)
 
@@ -872,6 +875,7 @@ class ClassResultStatus(models.Model):
     classroom = models.ForeignKey(ClassRoom, on_delete=models.CASCADE, related_name='result_statuses')
     term = models.ForeignKey(AcademicTerm, on_delete=models.CASCADE, related_name='result_statuses')
     is_published = models.BooleanField(default=False)
+    use_cbt_scores = models.BooleanField(default=False)
     scheduled_publish_date = models.DateTimeField(null=True, blank=True)
 
     class Meta:

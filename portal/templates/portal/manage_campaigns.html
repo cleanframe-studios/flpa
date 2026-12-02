@@ -93,7 +93,7 @@
 </div>
 
 <script>window.campaignTermsMap = {{ terms_json|default:'{}'|safe }};</script>
-<script>
+<script data-portal-script-scope>
 const campaignTermSelect = document.getElementById('campaign-term');
 const campaignSessionSelect = document.getElementById('campaign-session');
 const campaignStatusSelect = document.getElementById('campaign-status');

@@ -9,6 +9,21 @@
       <p class="mt-1 max-w-2xl text-sm text-blue-100">Progress students into the new academic year using their saved Third Term promotion decisions.</p>
     </header>
 
+    <section class="border-l-4 border-amber-500 bg-amber-50 p-6 shadow-sm">
+      <p class="text-sm font-bold uppercase tracking-wider text-amber-900">High-impact action</p>
+      <p class="mt-2 max-w-3xl text-sm leading-6 text-amber-900">Executing session rollover will progress all passing students to their subsequent classes for the new academic year. Historical academic records will remain securely archived.</p>
+    </section>
+
+    <form method="get" data-portal-filter-target="#rollover-session-results" class="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-end sm:justify-between">
+      <label class="block w-full max-w-md text-xs font-bold uppercase tracking-wider text-slate-500">Closing Session
+        <select name="session_id" class="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-semibold normal-case tracking-normal text-slate-800 focus:border-blue-500 focus:outline-none">
+          <option value="">Select a session</option>
+          {% for session in sessions %}<option value="{{ session.pk }}" {% if closing_session.pk == session.pk %}selected{% endif %}>{{ session.name }}</option>{% endfor %}
+        </select>
+      </label>
+    </form>
+
+    <div id="rollover-session-results" data-portal-filter-results>
     {% if closing_session and not has_third_term_records %}
     <section class="border-l-4 border-amber-500 bg-amber-50 p-6 shadow-sm">
       <p class="font-bold text-amber-900">Session rollover is only available at the end of the Third Term.</p>
@@ -16,24 +31,11 @@
     </section>
     {% endif %}
 
-    <section class="border-l-4 border-amber-500 bg-amber-50 p-6 shadow-sm">
-      <p class="text-sm font-bold uppercase tracking-wider text-amber-900">High-impact action</p>
-      <p class="mt-2 max-w-3xl text-sm leading-6 text-amber-900">Executing session rollover will progress all passing students to their subsequent classes for the new academic year. Historical academic records will remain securely archived.</p>
-    </section>
-
-    <form method="get" class="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-end sm:justify-between">
-      <label class="block w-full max-w-md text-xs font-bold uppercase tracking-wider text-slate-500">Closing Session
-        <select name="session_id" onchange="this.form.submit()" class="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-semibold normal-case tracking-normal text-slate-800 focus:border-blue-500 focus:outline-none">
-          <option value="">Select a session</option>
-          {% for session in sessions %}<option value="{{ session.pk }}" {% if closing_session.pk == session.pk %}selected{% endif %}>{{ session.name }}</option>{% endfor %}
-        </select>
-      </label>
       <div class="grid grid-cols-3 gap-3 text-center sm:min-w-[540px]">
         <div class="rounded-2xl bg-blue-50 p-4"><p class="text-2xl font-black text-blue-900">{{ promoted_count }}</p><p class="mt-1 text-xs font-bold uppercase tracking-wider text-blue-700">Promoting</p></div>
         <div class="rounded-2xl bg-emerald-50 p-4"><p class="text-2xl font-black text-emerald-900">{{ graduating_count }}</p><p class="mt-1 text-xs font-bold uppercase tracking-wider text-emerald-700">Graduating</p></div>
         <div class="rounded-2xl bg-slate-100 p-4"><p class="text-2xl font-black text-slate-800">{{ repeated_count }}</p><p class="mt-1 text-xs font-bold uppercase tracking-wider text-slate-600">Repeating</p></div>
       </div>
-    </form>
 
     <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
       <div class="flex flex-col gap-3 border-b border-slate-100 pb-5 sm:flex-row sm:items-center sm:justify-between">
@@ -54,14 +56,15 @@
       </div>
       {% endif %}
     </section>
-  </div>
-</div>
 
 <div id="rollover-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
   <div class="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
     <div class="flex items-start justify-between gap-4"><div><p class="text-xs font-bold uppercase tracking-[0.18em] text-red-600">Confirm rollover</p><h2 class="mt-2 text-xl font-black text-slate-900">Process {{ promoted_count|add:graduating_count }} student{{ promoted_count|add:graduating_count|pluralize }}?</h2></div><button type="button" onclick="closeRolloverModal()" class="rounded-xl p-2 text-xl text-slate-400 hover:bg-slate-100">&times;</button></div>
     <p class="mt-4 text-sm leading-6 text-slate-600">This will progress {{ promoted_count }} student{{ promoted_count|pluralize }} and graduate {{ graduating_count }} student{{ graduating_count|pluralize }} from {{ closing_session.name }}. Repeated students will remain in their current classes, and historical results will not be changed.</p>
     <form method="post" class="mt-6 flex justify-end gap-3">{% csrf_token %}<input type="hidden" name="action" value="execute_rollover"><input type="hidden" name="session_id" value="{{ closing_session.pk }}"><button type="button" onclick="closeRolloverModal()" class="rounded-xl bg-slate-100 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-200">Cancel</button><button type="submit" class="rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-red-500/25 hover:from-red-700 hover:to-rose-700">Confirm &amp; Execute</button></form>
+  </div>
+</div>
+</div>
   </div>
 </div>
 <script>

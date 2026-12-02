@@ -3,7 +3,8 @@
 
     var contentArea = document.getElementById('main-content-area');
     var mobileNav = document.getElementById('bottom-app-nav');
-    if (!contentArea || !mobileNav) return;
+    if (!contentArea || !mobileNav || window.__portalNavigationInitialized) return;
+    window.__portalNavigationInitialized = true;
 
     var progressBar = document.getElementById('portal-navigation-progress');
     var announcer = document.getElementById('portal-navigation-announcer');
@@ -13,6 +14,8 @@
     var requestController = null;
     var requestSequence = 0;
     var entrySequence = 0;
+    var filterRequests = new WeakMap();
+    var filterSequences = new WeakMap();
     var currentEntryKey;
     var activeRouteHead = '';
     var lastTarget = window.location.href;
@@ -473,14 +476,15 @@
         return '(function () {\n' + source + '\n' + exports + '\n}).call(window);';
     }
 
-    async function executeScripts(scripts, sequence) {
+    async function executeScripts(scripts, sequence, target) {
         var errors = [];
         var lifecycle = createScriptLifecycle();
+        var scriptTarget = target || contentArea;
         lifecycle.start();
         for (var index = 0; index < scripts.length; index += 1) {
             if (sequence !== undefined && sequence !== requestSequence) break;
             try {
-                await executeScript(scripts[index], contentArea);
+                await executeScript(scripts[index], scriptTarget);
             } catch (error) {
                 errors.push(error);
                 console.error('Portal page script failed to initialize:', error);
@@ -741,8 +745,160 @@
         var url = getGetFormURL(form, submitter);
         if (!url) return false;
         if (event) event.preventDefault();
+        if (form.hasAttribute('data-portal-filter-target')) {
+            refreshFilterResults(form, url);
+            return true;
+        }
         navigate(url, 'filtered results');
         return true;
+    }
+
+    function showFilterError(target, message) {
+        var error = target.querySelector('[data-portal-filter-error]');
+        if (!error) {
+            error = document.createElement('p');
+            error.className = 'portal-filter-error';
+            error.setAttribute('data-portal-filter-error', '');
+            error.setAttribute('role', 'alert');
+            target.prepend(error);
+        }
+        error.textContent = message;
+    }
+
+    async function refreshFilterResults(form, url) {
+        var selector = form.dataset.portalFilterTarget;
+        var target = selector ? contentArea.querySelector(selector) : null;
+        if (!target) {
+            console.error('Portal filter target was not found:', selector);
+            return;
+        }
+        var requestedSelectors = [selector].concat(
+            (form.dataset.portalFilterSyncTargets || '').split(',').map(function (value) {
+                return value.trim();
+            }).filter(Boolean)
+        );
+        var requestedTargets = requestedSelectors.map(function (targetSelector) {
+            return contentArea.querySelector(targetSelector);
+        });
+        if (requestedTargets.some(function (item) { return !item; })) {
+            console.error('A portal filter sync target was not found:', requestedSelectors);
+            return;
+        }
+        var targetSelectors = [];
+        var targets = [];
+        requestedTargets.forEach(function (item, index) {
+            if (targets.indexOf(item) !== -1 || (item !== target && target.contains(item))) return;
+            targetSelectors.push(requestedSelectors[index]);
+            targets.push(item);
+        });
+
+        var previousRequest = filterRequests.get(form);
+        if (previousRequest) previousRequest.abort();
+        var controller = new AbortController();
+        filterRequests.set(form, controller);
+        var sequence = (filterSequences.get(form) || 0) + 1;
+        filterSequences.set(form, sequence);
+        target.setAttribute('aria-busy', 'true');
+        target.classList.add('portal-filter-pending');
+        var oldError = target.querySelector('[data-portal-filter-error]');
+        if (oldError) oldError.remove();
+
+        try {
+            var response = await fetch(url.href, {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Portal-Navigation': '1'
+                },
+                signal: controller.signal
+            });
+            if (filterSequences.get(form) !== sequence) return;
+            if (!form.isConnected || !contentArea.contains(target)) return;
+
+            var finalURL = new URL(response.url || url.href, window.location.href);
+            if (response.redirected && /\/login\/?$/.test(finalURL.pathname)) {
+                window.location.assign(finalURL.href);
+                return;
+            }
+            if (!response.ok) throw new Error('The filtered results could not be loaded.');
+
+            var contentType = response.headers.get('content-type') || '';
+            if (!contentType.toLowerCase().includes('application/json')) {
+                throw new Error('This filter response cannot update results without reloading the page.');
+            }
+            var data = await response.json();
+            if (filterSequences.get(form) !== sequence) return;
+            if (data.version !== 1 || data.fullNavigation || typeof data.content !== 'string') {
+                throw new Error('This filter response does not contain an updateable results block.');
+            }
+
+            var fragment = document.createElement('template');
+            fragment.innerHTML = data.content;
+            var responseURL = data.url || finalURL.href;
+            resolveRelativeAttributes(fragment.content, responseURL);
+            var updatedTargets = targetSelectors.map(function (targetSelector) {
+                return fragment.content.querySelector(targetSelector);
+            });
+            if (updatedTargets.some(function (item) { return !item; })) {
+                throw new Error('A filtered results block was not returned.');
+            }
+            var scriptsByTarget = updatedTargets.map(function (updatedTarget) {
+                var scripts = Array.from(updatedTarget.querySelectorAll('script')).filter(isExecutableScript);
+                scripts.forEach(function (script) { script.remove(); });
+                updatedTarget.setAttribute('aria-busy', 'false');
+                updatedTarget.classList.remove('portal-filter-pending');
+                return scripts;
+            });
+            targets.forEach(function (currentTarget, index) {
+                currentTarget.replaceWith(updatedTargets[index]);
+            });
+            target = updatedTargets[0];
+
+            for (var index = 0; index < updatedTargets.length; index += 1) {
+                var scriptErrors = await executeScripts(scriptsByTarget[index], undefined, updatedTargets[index]);
+                if (scriptErrors.length) {
+                    var warning = document.createElement('div');
+                    warning.className = 'portal-navigation-script-warning';
+                    warning.setAttribute('role', 'status');
+                    warning.textContent = 'The results updated, but some controls in this block could not be initialized.';
+                    updatedTargets[index].prepend(warning);
+                }
+            }
+            initializePage();
+
+            if (form.isConnected && window.location.href !== url.href) {
+                var state = currentHistoryState();
+                state.portalNavigationKey = currentEntryKey;
+                window.history.replaceState(state, '', url.href);
+                lastTarget = url.href;
+            }
+        } catch (error) {
+            if (error.name === 'AbortError' || filterSequences.get(form) !== sequence) return;
+            console.error('Portal filter update failed:', error);
+            showFilterError(target, 'Could not update these results. Your current results are still shown; please try again.');
+        } finally {
+            if (filterSequences.get(form) === sequence) {
+                target.setAttribute('aria-busy', 'false');
+                target.classList.remove('portal-filter-pending');
+                filterRequests.delete(form);
+            }
+        }
+    }
+
+    function handleFilterControlChange(event) {
+        var control = event.target;
+        var isSelect = control instanceof HTMLSelectElement;
+        var isFilterCombobox = control instanceof HTMLInputElement &&
+            control.type === 'hidden' && control.classList.contains('combobox-hidden-input');
+        if (!isSelect && !isFilterCombobox) return;
+
+        var form = control.closest('form[data-portal-filter-target]');
+        if (!form) return;
+        Promise.resolve().then(function () {
+            if (form.isConnected) handleGetForm(form);
+        });
     }
 
     function handleFormSubmit(event) {
@@ -812,6 +968,7 @@
 
     ensureHistoryEntry();
     document.addEventListener('click', handleClick);
+    document.addEventListener('change', handleFilterControlChange);
     document.addEventListener('submit', handleFormSubmit);
     document.addEventListener('click', handleRetry);
     window.addEventListener('popstate', handlePopState);
@@ -821,6 +978,9 @@
         if (handleGetForm(this)) return;
         return nativeFormSubmit.call(this);
     };
-    initializePage();
-    document.addEventListener('DOMContentLoaded', initializePage, { once: true });
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initializePage, { once: true });
+    } else {
+        initializePage();
+    }
 })();

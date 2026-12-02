@@ -9,7 +9,7 @@
       <p class="mt-1 text-sm text-blue-100">A read-only record of students who have completed their time at the academy.</p>
     </header>
 
-    <form method="get" class="grid gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-3">
+    <form method="get" data-portal-filter-target="#graduated-alumni-results" class="grid gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-3">
       <div class="flex flex-col space-y-1.5">
         <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Graduation Session</label>
         <div class="relative">
@@ -33,7 +33,7 @@
       <div class="flex items-end gap-3"><button type="submit" class="rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-700">Apply Filters</button><a href="{% url 'graduated_alumni' %}" class="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Clear</a></div>
     </form>
 
-    <section class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+    <section id="graduated-alumni-results" data-portal-filter-results class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
       <div class="flex items-center justify-between border-b border-slate-100 p-6"><div><h2 class="text-lg font-bold text-slate-900">Alumni Register</h2><p class="mt-1 text-sm text-slate-500">{{ graduated_students|length }} graduate{{ graduated_students|length|pluralize }} recorded.</p></div><span class="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600">Read only</span></div>
       <div class="overflow-x-auto"><table class="w-full min-w-[850px] text-left text-sm"><thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500"><tr><th class="p-4">Full Name</th><th class="p-4">Admission / Registration Number</th><th class="p-4">Final Class Completed</th><th class="p-4">Graduation Session</th><th class="p-4 text-right">Academic History</th></tr></thead><tbody class="divide-y divide-slate-100">
         {% for student in graduated_students %}

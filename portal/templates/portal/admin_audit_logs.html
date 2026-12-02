@@ -10,7 +10,7 @@
       <p class="mt-1 text-sm text-blue-100">Chronological record of protected academic and financial actions.</p>
     </header>
 
-    <form method="get" class="grid items-end gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-5">
+    <form method="get" data-portal-filter-target="#audit-log-results" class="grid items-end gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-5">
       {% include 'portal/result_filter_combobox.html' with field_name='action_type' label='Action' selected_value=selected_action_type selected_label=selected_action_label options=action_choices %}
       {% include 'portal/result_filter_combobox.html' with field_name='user' label='Actor' selected_value=user_query selected_label=user_query options=audit_users %}
       <div class="flex flex-col">
@@ -24,7 +24,7 @@
       <button type="submit" class="self-end rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700">Filter Activity</button>
     </form>
 
-    <section class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+    <section id="audit-log-results" data-portal-filter-results class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
       <div class="overflow-x-auto">
         <table class="w-full min-w-[1000px] text-left text-sm">
           <thead class="bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500"><tr><th class="p-4">Timestamp</th><th class="p-4">Actor</th><th class="p-4">Action</th><th class="p-4">Target</th><th class="p-4">IP Address</th><th class="p-4">Changes</th></tr></thead>

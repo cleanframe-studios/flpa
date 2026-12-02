@@ -14,7 +14,7 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import AcademicSession, AcademicTerm, AcademicWeek, AdmissionApplicationBatch, AdmissionCampaign, Applicant, Attendance, AttendanceRegister, AccountProfile, AuditLog, CBTAttempt, CBTExam, CBTQuestion, CBTResponse, ClassRoom, ClassRoomSubject, FeePayment, FeeStructure, FeeStructureItem, Message, MessageRecipient, Notification, Parent, ParentLedgerEntry, ParentPaymentAccount, PasswordResetOTP, ResultAccessFee, Student, StudentBirthdayCelebration, StudentExamSession, Subject, SubjectResult, StudentFeeAccount, StudentTermRecord, Teacher, TermEnrollment
+from .models import AcademicSession, AcademicTerm, AcademicWeek, AdmissionApplicationBatch, AdmissionCampaign, Applicant, Attendance, AttendanceRegister, AccountProfile, AuditLog, CBTAttempt, CBTExam, CBTQuestion, CBTResponse, ClassRoom, ClassRoomSubject, ClassResultStatus, FeePayment, FeeStructure, FeeStructureItem, Message, MessageRecipient, Notification, Parent, ParentLedgerEntry, ParentPaymentAccount, PasswordResetOTP, ResultAccessFee, Student, StudentBirthdayCelebration, StudentExamSession, Subject, SubjectResult, StudentFeeAccount, StudentTermRecord, Teacher, TermEnrollment
 from .utils import send_branded_email, send_registration_email
 from .views import parent_payable_charges, create_portal_account, provision_admission_accounts, provision_batch_admission_accounts, credit_parent_balance, pay_fee_account_balance_from_wallet, pay_result_access_fee_from_wallet, get_or_create_result_access_fee, student_result_access_status, InsufficientBalanceError, ChargeAlreadySettledError, DuplicateReferenceError
 
@@ -95,6 +95,66 @@ class LoginInteractionTests(TestCase):
 
         self.assertRedirects(response, reverse('parent_dashboard'), fetch_redirect_response=False)
         self.assertEqual(int(self.client.session['_auth_user_id']), user.pk)
+
+    def test_login_accepts_lowercase_parent_id_and_uses_parent_dashboard(self):
+        parent_id = 'FLA/PAR/2026/074'
+        user = get_user_model().objects.create_user(username=parent_id, password='hopper')
+        Parent.objects.create(
+            parent_id=parent_id,
+            first_name='Grace',
+            last_name='Hopper',
+            phone_number='08034561235',
+            sex='Female',
+            marital_status='Married',
+            address='Address',
+            state='Lagos',
+            lga='Ikeja',
+            status='Active',
+            user=user,
+        )
+        AccountProfile.objects.create(user=user, role='parent')
+
+        response = self.client.post(reverse('login'), {
+            'username': parent_id.lower(),
+            'password': 'hopper',
+        })
+
+        self.assertRedirects(response, reverse('parent_dashboard'), fetch_redirect_response=False)
+        self.assertEqual(int(self.client.session['_auth_user_id']), user.pk)
+
+
+class CharacterSkillsModalTests(TestCase):
+    def test_rating_dialog_is_accessible_and_closed_on_initial_render(self):
+        user = get_user_model().objects.create_superuser(
+            username='character-skills-admin',
+            email='character-skills-admin@example.com',
+            password='pass123',
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse('character_skills'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="rating-modal"')
+        self.assertContains(response, '<script data-portal-script-scope>')
+        self.assertContains(response, 'role="dialog"')
+        self.assertContains(response, 'aria-modal="true"')
+        self.assertContains(response, 'aria-hidden="true"')
+        self.assertContains(response, 'aria-labelledby="rating-category rating-student"')
+
+
+class GeneralMessagingDropdownTests(TestCase):
+    def test_priority_uses_custom_dropdown_after_full_or_partial_page_load(self):
+        user = get_user_model().objects.create_user(username='messaging-dropdown-admin', password='pass123')
+        AccountProfile.objects.create(user=user, role='admin')
+        self.client.force_login(user)
+
+        response = self.client.get(reverse('general_messaging'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="priority" data-dropdown-variant="priority"')
+        self.assertContains(response, 'function initializePriorityDropdown()')
+        self.assertContains(response, 'window.customizePortalSelect(prioritySelect)')
 
 
 class InboxReadStateTests(TestCase):
@@ -2161,7 +2221,7 @@ class AcademicCalendarGuardTests(TestCase):
         self.assertContains(response, '>Messages<')
         self.assertNotContains(response, '>Stats<')
 
-        nav = response.content.decode().split('<nav class="bottom-app-nav', 1)[1].split('</nav>', 1)[0]
+        nav = response.content.decode().split('<nav id="bottom-app-nav" class="bottom-app-nav', 1)[1].split('</nav>', 1)[0]
         labels = [
             nav.index('>Dashboard</span>'),
             nav.index('>Student Ledgers</span>'),
@@ -2169,6 +2229,23 @@ class AcademicCalendarGuardTests(TestCase):
             nav.index('>More</span>'),
         ]
         self.assertEqual(labels, sorted(labels))
+
+    def test_mobile_nav_is_rendered_without_hidden_utility(self):
+        response = self.client.get(reverse('dashboard'))
+        content = response.content.decode()
+        nav_markup = content.split('<nav id="bottom-app-nav"', 1)[1].split('</nav>', 1)[0]
+        nav_classes = nav_markup.split('class="', 1)[1].split('"', 1)[0].split()
+
+        self.assertNotIn('hidden', nav_classes)
+
+    def test_admin_sidebar_student_group_closes_before_staff_group(self):
+        response = self.client.get(reverse('cbt_results'))
+        content = response.content.decode()
+        student_group = content.split('<!-- Student Manager (Collapsible) -->', 1)[1].split(
+            '<!-- Staff Manager (Collapsible) -->', 1
+        )[0]
+
+        self.assertEqual(student_group.count('<div'), student_group.count('</div>'))
 
     def test_other_roles_mobile_nav_is_unchanged(self):
         teacher_user = get_user_model().objects.create_user(username='teacher-nav-user', password='pass')
@@ -2396,6 +2473,7 @@ class AcademicCalendarGuardTests(TestCase):
 
         self.assertEqual([row['student'] for row in process_response.context['student_summaries']], [student])
         self.assertQuerySetEqual(upload_response.context['students'], [student])
+        self.assertContains(upload_response, '<script data-portal-script-scope>')
         self.assertEqual([row['student'] for row in broadsheet_response.context['rows']], [student])
         self.assertEqual(upload_response.context['results'][student.pk][unscored_subject.pk].total, 0)
 
@@ -3825,6 +3903,8 @@ class AttendanceSessionWorkflowTests(TestCase):
         self.assertContains(response, "registerContent.innerHTML = markup")
         self.assertContains(response, "periodButton.dataset.loading = 'true'")
         self.assertContains(response, 'id="attendance-filter-form" method="get" novalidate')
+        self.assertContains(response, "filterForm.addEventListener('change', event => {")
+        self.assertContains(response, "if (filterForm.isConnected) filterForm.requestSubmit();")
         self.assertContains(response, 'Please select a ${label} before loading the register.')
         self.assertContains(response, 'data-register-load-spinner')
         self.assertContains(response, 'Loading register…')
@@ -4078,3 +4158,147 @@ class DashboardStudentSearchTests(TestCase):
         self.assertTemplateUsed(response, 'portal/partials/dashboard_student_rows.html')
         self.assertContains(response, 'FLA-SEARCH-1')
         self.assertNotContains(response, 'FLA-SEARCH-2')
+
+
+class ResultCbtScoreModeTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username='result-mode-admin',
+            email='result-mode-admin@example.com',
+            password='pass123',
+        )
+        self.session = AcademicSession.objects.create(name='2026/2027', is_active=True)
+        self.term = AcademicTerm.objects.create(
+            session=self.session, term_name='First Term', is_active=True,
+        )
+        self.classroom = ClassRoom.objects.create(
+            name='Primary 4', section='Primary', level_number=4,
+        )
+        self.subject = Subject.objects.create(name='English')
+        ClassRoomSubject.objects.create(class_room=self.classroom, subject=self.subject)
+        self.student = Student.objects.create(
+            first_name='Ada', last_name='Lovelace', sex='Female',
+            date_of_birth='2015-01-01', state_of_origin='Lagos',
+            lga_of_origin='Ikeja', program='Primary (PRY)',
+            current_class=self.classroom, status='Active',
+        )
+        TermEnrollment.objects.create(
+            student=self.student, term=self.term, classroom=self.classroom,
+        )
+        self.client.force_login(self.admin)
+        self.filters = {
+            'session': self.session.pk,
+            'term': self.term.pk,
+            'classroom': self.classroom.pk,
+        }
+
+    def test_primary_four_starts_in_manual_mode_and_accepts_exam_score_out_of_70(self):
+        response = self.client.get(reverse('results_uploads'), self.filters)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context['cbt_enabled'])
+        self.assertContains(response, 'name="manual_exam_')
+        self.assertContains(response, 'Activate CBT scoring')
+        self.assertContains(response, 'Exam / 70')
+
+        response = self.client.post(reverse('results_uploads'), {
+            **self.filters,
+            f'ca_{self.student.pk}_{self.subject.pk}': '22.5',
+            f'manual_exam_{self.student.pk}_{self.subject.pk}': '69.5',
+        })
+
+        result = SubjectResult.objects.get(
+            student=self.student, term=self.term, subject=self.subject,
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(result.manual_exam_score, Decimal('69.50'))
+        self.assertEqual(result.exam_total, Decimal('69.50'))
+        self.assertEqual(result.total, Decimal('92.00'))
+
+    def test_admin_can_switch_modes_per_class_and_term_without_losing_manual_score(self):
+        exam = CBTExam.objects.create(
+            subject=self.subject,
+            classroom=self.classroom,
+            term=self.term,
+            start_time=timezone.now(),
+            end_time=timezone.now() + datetime.timedelta(hours=1),
+        )
+        CBTQuestion.objects.create(
+            exam=exam,
+            question_text='Question',
+            option_a='A',
+            option_b='B',
+            option_c='C',
+            option_d='D',
+            correct_answer='A',
+        )
+        CBTAttempt.objects.create(
+            exam=exam,
+            student=self.student,
+            status='submitted',
+            score=1,
+            submitted_at=timezone.now(),
+        )
+        result = SubjectResult.objects.create(
+            student=self.student,
+            term=self.term,
+            subject=self.subject,
+            continuous_assessment=20,
+            cbt_obj=15,
+            theory=10,
+            manual_exam_score=64,
+        )
+        result.save(use_cbt_scores=False)
+        other_class = ClassRoom.objects.create(
+            name='Primary 6', section='Primary', level_number=6,
+        )
+
+        response = self.client.post(reverse('results_uploads'), {
+            **self.filters,
+            'action': 'toggle_cbt_mode',
+        })
+
+        self.assertEqual(response.status_code, 302)
+        status = ClassResultStatus.objects.get(classroom=self.classroom, term=self.term)
+        result.refresh_from_db()
+        self.assertTrue(status.use_cbt_scores)
+        self.assertEqual(result.cbt_obj, Decimal('30.00'))
+        self.assertEqual(result.theory, Decimal('10.00'))
+        self.assertEqual(result.exam_total, Decimal('40.00'))
+        self.assertEqual(result.total, Decimal('60.00'))
+        self.assertEqual(result.manual_exam_score, Decimal('64.00'))
+        self.assertFalse(ClassResultStatus.objects.filter(classroom=other_class, term=self.term).exists())
+
+        self.client.post(reverse('results_uploads'), {
+            **self.filters,
+            'action': 'toggle_cbt_mode',
+        })
+
+        result.refresh_from_db()
+        status.refresh_from_db()
+        self.assertFalse(status.use_cbt_scores)
+        self.assertEqual(result.exam_total, Decimal('64.00'))
+        self.assertEqual(result.total, Decimal('84.00'))
+
+    def test_teacher_cannot_toggle_cbt_mode(self):
+        teacher_user = get_user_model().objects.create_user(
+            username='result-mode-teacher', password='pass123',
+        )
+        AccountProfile.objects.create(user=teacher_user, role='teacher')
+        teacher = Teacher.objects.create(
+            first_name='Taylor', last_name='Teacher', staff_type='Teaching',
+            phone_number='08055551234', email='result-mode-teacher@example.com',
+            user=teacher_user,
+        )
+        teacher.assigned_class.add(self.classroom)
+        self.client.force_login(teacher_user)
+
+        response = self.client.post(reverse('results_uploads'), {
+            **self.filters,
+            'action': 'toggle_cbt_mode',
+        })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(ClassResultStatus.objects.filter(
+            classroom=self.classroom, term=self.term,
+        ).exists())

@@ -10,7 +10,7 @@
       <p class="mt-1 text-sm text-blue-100">Review student submissions and objective scores.</p>
     </header>
 
-    <form method="get" class="grid gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2 xl:grid-cols-4">
+    <form method="get" data-portal-filter-target="#cbt-results-list" class="grid gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2 xl:grid-cols-4">
       {% for key, label, selected, options, value_mode in filter_data %}
       <div class="relative profile-select-wrap" data-filter-key="{{ key }}">
         <label class="mb-2 block text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">{{ label }}</label>
@@ -24,7 +24,7 @@
       <button type="submit" class="rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 xl:col-span-4">Load Results</button>
     </form>
 
-    <section class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+    <section id="cbt-results-list" data-portal-filter-results class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-6">
         <div><h2 class="text-lg font-bold text-slate-900">Student Submissions</h2><p class="mt-1 text-sm text-slate-500">{% if request.GET.classroom or request.GET.subject %}Showing results for: <span class="font-semibold text-slate-700">{{ request.GET.classroom|default:"All Classes" }}</span> &bull; <span class="font-semibold text-slate-700">{{ request.GET.subject|default:"All Subjects" }}</span>{% else %}Overview of recent student submissions. Select a Class and Subject above to load specific exam scores.{% endif %}</p></div>
         {% if selected_exam %}<span class="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">{{ students|length }} student{{ students|length|pluralize }}</span>{% endif %}
@@ -40,7 +40,7 @@
     <div id="submissionFeed" class="space-y-4 overflow-y-auto p-6"></div>
   </div>
 </div>
-<script>
+<script data-portal-script-scope>
 const submissions = {{ submissions_json|safe }};
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>\'"]/g, (character) => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[character])); }
 function sanitizeRichHtml(value) {

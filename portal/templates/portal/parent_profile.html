@@ -89,7 +89,7 @@
 <div id="deleteParentModal" class="fixed inset-0 z-[9999] min-h-[100dvh] w-[100dvw] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm overflow-hidden p-4 opacity-0 pointer-events-none transition-all duration-300"><div class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl border border-white/10 bg-slate-900/80 p-6 text-white shadow-2xl shadow-black/50 backdrop-blur-xl"><h2 class="text-lg font-black text-white">Delete Parent?</h2><p class="mt-2 text-sm leading-6 text-slate-300">This will remove the parent record and unlink any connected students. This action cannot be undone.</p><div class="mt-6 flex justify-end gap-3"><button type="button" onclick="closeDeleteModal()" class="rounded-full border border-slate-600 bg-transparent px-4 py-3 text-xs font-bold text-slate-300 transition-all hover:bg-slate-700 active:scale-95">Cancel</button><form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete_parent"><button type="submit" class="rounded-full bg-red-600 px-4 py-3 text-xs font-bold text-white shadow-lg shadow-red-600/30 transition-all hover:bg-red-500 active:scale-95">Delete Parent</button></form></div></div></div>
 {{ state_choices|json_script:"state-choices-data" }}
 {{ marital_choices|json_script:"marital-choices-data" }}
-<script>
+<script data-portal-script-scope>
 function printDetails(){window.print();}
 window.addEventListener('afterprint',()=>document.body.classList.remove('print-details-mode'));
 document.querySelectorAll('.profile-menu').forEach(menu => menu.dataset.noFilter = 'true');

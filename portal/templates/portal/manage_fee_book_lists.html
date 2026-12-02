@@ -10,11 +10,11 @@
     </header>
 
     <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-      <form method="GET" class="flex flex-wrap items-end gap-3">
+      <form method="GET" data-portal-filter-target="#book-list-results" class="flex flex-wrap items-end gap-3">
         <div class="flex flex-col space-y-1.5 w-full sm:w-64">
           <label for="id_classroom_select" class="text-xs font-bold uppercase tracking-wider text-slate-500">Class</label>
           <div class="relative">
-            <select name="classroom" id="id_classroom_select" onchange="this.form.submit()" class="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-10 text-sm font-semibold text-slate-700 shadow-sm transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer">
+            <select name="classroom" id="id_classroom_select" class="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-10 text-sm font-semibold text-slate-700 shadow-sm transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer">
               {% for classroom in classrooms %}<option value="{{ classroom.id }}" {% if selected_classroom and classroom.id == selected_classroom.id %}selected{% endif %}>{{ classroom.name }}</option>{% endfor %}
             </select>
             <div class="absolute inset-y-0 right-0 flex items-center pr-4 pointer-events-none text-slate-400">
@@ -25,6 +25,7 @@
       </form>
     </section>
 
+    <div id="book-list-results" data-portal-filter-results>
     {% if selected_classroom %}
     <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
       <div class="flex items-center justify-between">
@@ -67,6 +68,7 @@
     {% else %}
     <section class="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">No classes available. Create a class first.</section>
     {% endif %}
+    </div>
   </div>
 </div>
 
@@ -87,7 +89,7 @@
   </div>
 </div>
 
-<script>
+<script data-portal-script-scope>
 let currentDeleteForm = null;
 
 function openDeleteBookModal(form, bookTitle) {

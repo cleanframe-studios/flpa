@@ -732,7 +732,7 @@
   };
   const nationalities = ["Nigerian", "Ghanaian", "Kenyan", "South African", "American", "British", "Canadian", "Australian", "Other"];
   const sexOptions = ["Male", "Female"];
-  const presentClassOptions = ["Kindergarten 1", "Kindergarten 2", "Nursery 1", "Nursery 2", "Primary 1", "Primary 2", "Primary 3", "Primary 4", "Primary 5", "Primary 6"];
+  const presentClassOptions = ["Kindergarten 1", "Kindergarten 2", "Nursery 1", "Nursery 2", "Primary 1", "Primary 2", "Primary 3", "Primary 4", "Primary 6"];
   const schoolTypeOptions = [{% for value, label in school_type_choices %}{ label: "{{ label|escapejs }}", value: "{{ value|escapejs }}" }{% if not forloop.last %}, {% endif %}{% endfor %}];
   const programmeOptions = [{% for value, label in program_choices %}{ label: "{{ label|escapejs }}", value: "{{ value|escapejs }}" }{% if not forloop.last %}, {% endif %}{% endfor %}];
   const classroomOptions = [{% for classroom in classrooms %}{ label: "{{ classroom.name|escapejs }}", value: "{{ classroom.pk }}" }{% if not forloop.last %}, {% endif %}{% endfor %}];

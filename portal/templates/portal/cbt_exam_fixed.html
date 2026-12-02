@@ -18,7 +18,7 @@
                 Exam</button></form>
     </div>
 </div>
-<script>const endTime = new Date('{{ exam.end_time|date:"c" }}').getTime(); const form = document.getElementById('cbt-form'); const timer = window.setInterval(() => { if (Date.now() >= endTime) { window.clearInterval(timer); form.requestSubmit(); } }, 1000);</script>
+<script data-portal-script-scope>const endTime = new Date('{{ exam.end_time|date:"c" }}').getTime(); const form = document.getElementById('cbt-form'); const timer = window.setInterval(() => { if (Date.now() >= endTime) { window.clearInterval(timer); form.requestSubmit(); } }, 1000);</script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="document.querySelectorAll('.math-content').forEach((element) => { if (!element.textContent.includes('$')) element.textContent = element.textContent.replace(/(\\(?:frac|sqrt)\{[^{}]*\}(?:\{[^{}]*\})?)/g, '$$$1$$'); renderMathInElement(element, {delimiters: [{left: '$', right: '$', display: false}], throwOnError: false}); })"></script>
 {% endblock %}We need to enforce strict eligibility filtering on the Exam Setup / CBT Manager class and subject dropdowns:

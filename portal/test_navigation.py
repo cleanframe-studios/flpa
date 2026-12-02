@@ -1,9 +1,12 @@
 import json
 
 from django.http import HttpResponse
-from django.test import RequestFactory, SimpleTestCase
+from django.contrib.auth import get_user_model
+from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.urls import reverse
 
 from .middleware import PortalNavigationMiddleware
+from .models import AccountProfile
 
 
 class PortalNavigationMiddlewareTests(SimpleTestCase):
@@ -62,3 +65,45 @@ class PortalNavigationMiddlewareTests(SimpleTestCase):
 
         self.assertIs(normal, response)
         self.assertIs(forbidden, forbidden_response)
+
+
+class PortalShellRenderTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_superuser(
+            username='portal-shell-admin',
+            email='portal-shell-admin@example.com',
+            password='pass123',
+        )
+        AccountProfile.objects.create(user=user, role='admin')
+        self.client.force_login(user)
+
+    def assert_application_shell_present(self, response):
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="app-global-branding"')
+        self.assertContains(response, 'id="sidebar"')
+        self.assertContains(response, 'id="bottom-app-nav"')
+        self.assertContains(response, 'id="main-content-area"')
+        self.assertContains(response, 'portal/css/global.')
+        self.assertContains(response, 'portal-navigation.')
+        self.assertNotContains(response, 'id="app-splash"')
+
+    def test_direct_dashboard_and_deep_link_requests_render_complete_shell(self):
+        dashboard = self.client.get(reverse('dashboard'))
+        self.assert_application_shell_present(dashboard)
+
+        students = self.client.get(reverse('students'))
+        self.assert_application_shell_present(students)
+
+    def test_partial_navigation_returns_content_without_replacing_shell_contract(self):
+        response = self.client.get(
+            reverse('students'),
+            HTTP_X_PORTAL_NAVIGATION='1',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertFalse(payload['fullNavigation'])
+        self.assertTrue(payload['content'].strip())
+        self.assertNotIn('id="sidebar"', payload['content'])
+        self.assertNotIn('id="bottom-app-nav"', payload['content'])
+        self.assertNotIn('id="app-global-branding"', payload['content'])
