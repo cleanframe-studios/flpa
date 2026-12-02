@@ -6,7 +6,9 @@
     <div class="rounded-3xl bg-gradient-to-r from-blue-900 to-slate-900 p-8 text-white">
       <h1 class="text-2xl font-black">Enter Results</h1>
       <p class="mt-1 text-sm text-blue-100">{{ student.first_name }} {{ student.last_name }} · {{ term }}</p>
-      {% if is_split_class %}
+      {% if is_early_year_class %}
+        <p class="mt-2 text-sm text-blue-100">Enter test scores out of 40 and exam scores out of 60.</p>
+      {% elif is_split_class %}
         <p class="mt-2 text-sm text-blue-100">{% if cbt_enabled %}CBT objective scores are imported and locked.{% else %}Manual exam scoring is active; enter the exam total out of 70.{% endif %}</p>
       {% endif %}
     </div>
@@ -17,8 +19,12 @@
           <thead>
             <tr class="bg-slate-50 text-xs uppercase tracking-wider text-slate-600">
               <th class="p-3">Subject</th>
-              <th class="p-3">CA / 30</th>
-              {% if is_split_class and not cbt_enabled %}
+              <th class="p-3">{% if is_early_year_class %}Test / 40{% else %}CA / 30{% endif %}</th>
+              {% if is_early_year_class %}
+                <th class="p-3">Exam / 60</th>
+                <th class="p-3">Exam Total / 60</th>
+                <th class="p-3">Grand Total / 100</th>
+              {% elif is_split_class and not cbt_enabled %}
                 <th class="p-3">Exam / 70</th>
                 <th class="p-3">Exam Total / 70</th>
                 <th class="p-3">Grand Total / 100</th>
@@ -36,9 +42,13 @@
                 <tr>
                   <td class="p-3 font-bold">{{ subject.name }}</td>
                   <td class="p-3">
-                    <input type="number" min="0" max="30" step="0.01" name="ca_{{ subject.pk }}" value="{{ result.continuous_assessment|default:0 }}" class="score-ca w-24 rounded-lg border p-2" aria-label="{{ subject }} CA">
+                    <input type="number" min="0" max="{{ ca_max }}" step="0.01" name="ca_{{ subject.pk }}" value="{{ result.continuous_assessment|default:0 }}" class="score-ca w-24 rounded-lg border p-2" aria-label="{{ subject }} test score">
                   </td>
-                  {% if is_split_class and not cbt_enabled %}
+                  {% if is_early_year_class %}
+                    <td class="p-3">
+                      <input type="number" min="0" max="{{ manual_exam_max }}" step="0.01" name="theory_{{ subject.pk }}" value="{{ result.manual_exam_score|default:0 }}" class="score-manual w-24 rounded-lg border p-2" aria-label="{{ subject }} exam out of {{ manual_exam_max }}">
+                    </td>
+                  {% elif is_split_class and not cbt_enabled %}
                     <td class="p-3">
                       <input type="number" min="0" max="70" step="0.01" name="theory_{{ subject.pk }}" value="{{ result.manual_exam_score|default:0 }}" class="score-manual w-24 rounded-lg border p-2" aria-label="{{ subject }} exam out of 70">
                     </td>

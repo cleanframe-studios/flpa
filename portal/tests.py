@@ -4215,6 +4215,140 @@ class ResultCbtScoreModeTests(TestCase):
         self.assertEqual(result.exam_total, Decimal('69.50'))
         self.assertEqual(result.total, Decimal('92.00'))
 
+    def test_kg_and_nursery_use_test_40_and_exam_60(self):
+        for section, class_name, first_name in (
+            ('KG', 'KG 1', 'Grace'),
+            ('Nursery', 'Nursery 1', 'Katherine'),
+        ):
+            with self.subTest(section=section):
+                classroom = ClassRoom.objects.create(
+                    name=class_name, section=section, level_number=1,
+                )
+                ClassRoomSubject.objects.create(
+                    class_room=classroom, subject=self.subject,
+                )
+                student = Student.objects.create(
+                    first_name=first_name, last_name='Student', sex='Female',
+                    date_of_birth='2021-01-01', state_of_origin='Lagos',
+                    lga_of_origin='Ikeja', program='Kindergarten (KG)',
+                    current_class=classroom, status='Active',
+                )
+                TermEnrollment.objects.create(
+                    student=student, term=self.term, classroom=classroom,
+                )
+
+                direct_result = SubjectResult.objects.create(
+                    student=student,
+                    term=self.term,
+                    subject=self.subject,
+                    continuous_assessment=45,
+                    manual_exam_score=65,
+                )
+                self.assertEqual(direct_result.continuous_assessment, Decimal('40.00'))
+                self.assertEqual(direct_result.exam_total, Decimal('60.00'))
+                self.assertEqual(direct_result.total, Decimal('100.00'))
+
+                filters = {
+                    'session': self.session.pk,
+                    'term': self.term.pk,
+                    'classroom': classroom.pk,
+                }
+                response = self.client.get(reverse('results_uploads'), filters)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, 'Test / 40 | Exam / 60')
+                self.assertContains(response, 'max="40"')
+                self.assertContains(response, 'max="60"')
+
+                response = self.client.post(reverse('results_uploads'), {
+                    **filters,
+                    f'ca_{student.pk}_{self.subject.pk}': '38',
+                    f'manual_exam_{student.pk}_{self.subject.pk}': '55',
+                })
+                self.assertEqual(response.status_code, 302)
+                result = SubjectResult.objects.get(
+                    student=student, term=self.term, subject=self.subject,
+                )
+                self.assertEqual(result.continuous_assessment, Decimal('38.00'))
+                self.assertEqual(result.manual_exam_score, Decimal('55.00'))
+                self.assertEqual(result.total, Decimal('93.00'))
+
+    def test_early_year_preview_labels_test_and_exam_weighting(self):
+        classroom = ClassRoom.objects.create(
+            name='Nursery 2', section='Nursery', level_number=2,
+        )
+        student = Student.objects.create(
+            first_name='Lydia', last_name='Student', sex='Female',
+            date_of_birth='2021-01-01', state_of_origin='Lagos',
+            lga_of_origin='Ikeja', program='Nursery (NUR)',
+            current_class=classroom, status='Active',
+        )
+        TermEnrollment.objects.create(
+            student=student, term=self.term, classroom=classroom,
+        )
+        SubjectResult.objects.create(
+            student=student,
+            term=self.term,
+            subject=self.subject,
+            continuous_assessment=35,
+            manual_exam_score=54,
+        )
+
+        response = self.client.get(reverse('preview_report_card', kwargs={
+            'student_id': student.pk,
+            'session_id': self.session.pk,
+            'term_id': self.term.pk,
+        }))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Test (40%)')
+        self.assertContains(response, 'Exam (60%)')
+
+    def test_individual_kg_result_entry_accepts_40_plus_60(self):
+        classroom = ClassRoom.objects.create(
+            name='KG 2', section='KG', level_number=2,
+        )
+        ClassRoomSubject.objects.create(
+            class_room=classroom, subject=self.subject,
+        )
+        student = Student.objects.create(
+            first_name='Alan', last_name='Student', sex='Male',
+            date_of_birth='2021-01-01', state_of_origin='Lagos',
+            lga_of_origin='Ikeja', program='Kindergarten (KG)',
+            current_class=classroom, status='Active',
+        )
+        TermEnrollment.objects.create(
+            student=student, term=self.term, classroom=classroom,
+        )
+        teacher_user = get_user_model().objects.create_user(
+            username='early-years-teacher', password='pass123',
+        )
+        AccountProfile.objects.create(user=teacher_user, role='teacher')
+        teacher = Teacher.objects.create(
+            first_name='Early', last_name='Teacher', staff_type='Teaching',
+            phone_number='08055551235', email='early-years-teacher@example.com',
+            user=teacher_user,
+        )
+        teacher.assigned_class.add(classroom)
+        self.client.force_login(teacher_user)
+
+        response = self.client.get(reverse('result_entry', args=[student.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Test / 40')
+        self.assertContains(response, 'Exam / 60')
+
+        response = self.client.post(reverse('result_entry', args=[student.pk]), {
+            f'ca_{self.subject.pk}': '40',
+            f'theory_{self.subject.pk}': '60',
+        })
+
+        result = SubjectResult.objects.get(
+            student=student, term=self.term, subject=self.subject,
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(result.continuous_assessment, Decimal('40.00'))
+        self.assertEqual(result.manual_exam_score, Decimal('60.00'))
+        self.assertEqual(result.total, Decimal('100.00'))
+
     def test_admin_can_switch_modes_per_class_and_term_without_losing_manual_score(self):
         exam = CBTExam.objects.create(
             subject=self.subject,

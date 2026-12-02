@@ -31,6 +31,10 @@ class ClassRoom(models.Model):
     # Class Teacher (Homeroom Teacher) allocation linked to your Teacher model
     class_teacher = models.ForeignKey('Teacher', on_delete=models.SET_NULL, null=True, blank=True, related_name='assigned_class')
 
+    @property
+    def uses_early_year_scoring(self):
+        return self.section in ('KG', 'Nursery')
+
     def __str__(self):
         return f"{self.name} ({self.section})"
 
@@ -814,12 +818,29 @@ class SubjectResult(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=['student', 'term', 'subject'], name='unique_student_term_subject_result')]
 
+    def _score_classroom(self, score_classroom=None):
+        if score_classroom:
+            return score_classroom
+        if not self.student_id or not self.term_id:
+            return None
+        enrollment = TermEnrollment.objects.filter(
+            student_id=self.student_id,
+            term_id=self.term_id,
+        ).select_related('classroom').first()
+        if enrollment:
+            return enrollment.classroom
+        return self.student.current_class if self.term.is_active else None
+
     def save(self, *args, **kwargs):
-        use_cbt_scores = kwargs.pop('use_cbt_scores', True)
-        self.continuous_assessment = min(max(self.continuous_assessment, 0), 30)
+        score_classroom = self._score_classroom(kwargs.pop('score_classroom', None))
+        early_year_scoring = bool(score_classroom and score_classroom.uses_early_year_scoring)
+        use_cbt_scores = kwargs.pop('use_cbt_scores', not early_year_scoring)
+        ca_max = 40 if early_year_scoring else 30
+        manual_exam_max = 60 if early_year_scoring else 70
+        self.continuous_assessment = min(max(self.continuous_assessment, 0), ca_max)
         self.cbt_obj = min(max(self.cbt_obj, 0), 30)
         self.theory = min(max(self.theory, 0), 40)
-        self.manual_exam_score = min(max(self.manual_exam_score, 0), 70)
+        self.manual_exam_score = min(max(self.manual_exam_score, 0), manual_exam_max)
         self.exam_total = self.cbt_obj + self.theory if use_cbt_scores else self.manual_exam_score
         self.total = self.continuous_assessment + self.exam_total
         super().save(*args, **kwargs)

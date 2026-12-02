@@ -20,7 +20,8 @@
       <div>
         <h2 class="font-bold text-slate-900">{{ selected_class.name }} Score Grid</h2>
         <p class="mt-1 text-sm text-slate-500">
-          {% if is_split_class %}
+          {% if is_early_year_class %}KG and Nursery scoring: test / 40 and exam / 60.
+          {% elif is_split_class %}
             {% if cbt_enabled %}CBT objective scores are imported and locked; enter the theory score.{% else %}CA is out of 30. Enter the complete exam score out of 70.{% endif %}
           {% else %}CA is out of 30. Exam is out of 70.{% endif %}
         </p>
@@ -48,7 +49,9 @@
               <th class="border-l border-slate-200 p-3" colspan="2">
                 {{ subject.name }}
                 <div class="mt-1 text-[10px] font-normal uppercase tracking-wider text-slate-400">
-                  {% if is_split_class %}
+                  {% if is_early_year_class %}
+                    Test / 40 | Exam / 60
+                  {% elif is_split_class %}
                     {% if cbt_enabled %}
                       CA / 30 | CBT + Theory (max {{ subject.max_theory }})
                     {% else %}
@@ -68,14 +71,16 @@
                 {% with student_results=results|get_item:student.pk %}
                   {% with result=student_results|get_item:subject.pk %}
                     <td class="border-l border-slate-100 p-2">
-                      <input type="number" min="0" max="30" step="0.01" name="ca_{{ student.pk }}_{{ subject.pk }}" value="{{ result.continuous_assessment|default:0 }}" aria-label="{{ student }} {{ subject }} CA" class="w-24 rounded-lg border border-slate-200 p-2">
+                      <input type="number" min="0" max="{{ ca_max }}" step="0.01" name="ca_{{ student.pk }}_{{ subject.pk }}" value="{{ result.continuous_assessment|default:0 }}" aria-label="{{ student }} {{ subject }} continuous assessment" class="w-24 rounded-lg border border-slate-200 p-2">
                     </td>
                     <td class="p-2">
-                      {% if cbt_enabled %}
+                      {% if is_early_year_class %}
+                        <input type="number" min="0" max="{{ manual_exam_max }}" step="0.01" name="manual_exam_{{ student.pk }}_{{ subject.pk }}" value="{{ result.manual_exam_score|default:0 }}" aria-label="{{ student }} {{ subject }} exam out of {{ manual_exam_max }}" class="w-24 rounded-lg border border-slate-200 p-2">
+                      {% elif cbt_enabled %}
                         <input type="text" readonly value="{{ result.exam_total|default:0 }}" class="w-24 cursor-pointer rounded-lg border border-slate-200 bg-slate-50 p-2 text-center font-semibold text-slate-700 transition-all focus:ring-2 focus:ring-blue-500" data-is-split="true" data-student-id="{{ student.pk }}" data-subject-name="{{ subject.name }}" data-cbt-score="{{ cbt_scores|get_item:student.pk|get_item:subject.pk|default:0 }}" data-max-theory="{{ subject.max_theory }}" data-theory-target="theory-input-{{ student.pk }}-{{ subject.pk }}" onclick="openSplitExamModal(this)" placeholder="Click to grade" aria-label="{{ student }} {{ subject }} exam">
                         <input type="hidden" id="theory-input-{{ student.pk }}-{{ subject.pk }}" name="theory_{{ student.pk }}_{{ subject.pk }}" value="{{ result.theory|default:0 }}">
                       {% elif is_split_class %}
-                        <input type="number" min="0" max="70" step="0.01" name="manual_exam_{{ student.pk }}_{{ subject.pk }}" value="{{ result.manual_exam_score|default:0 }}" aria-label="{{ student }} {{ subject }} exam out of 70" class="w-24 rounded-lg border border-slate-200 p-2">
+                        <input type="number" min="0" max="{{ manual_exam_max }}" step="0.01" name="manual_exam_{{ student.pk }}_{{ subject.pk }}" value="{{ result.manual_exam_score|default:0 }}" aria-label="{{ student }} {{ subject }} exam out of {{ manual_exam_max }}" class="w-24 rounded-lg border border-slate-200 p-2">
                       {% else %}
                         <input type="number" min="0" max="40" step="0.01" name="theory_{{ student.pk }}_{{ subject.pk }}" value="{{ result.theory|default:0 }}" aria-label="{{ student }} {{ subject }} exam theory" class="w-24 rounded-lg border border-slate-200 p-2">
                       {% endif %}

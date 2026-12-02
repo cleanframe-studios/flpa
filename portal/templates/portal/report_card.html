@@ -70,8 +70,8 @@
             <thead class="bg-blue-900 text-[10px] uppercase text-white">
                 <tr>
                     <th class="p-2 break-words">Subject</th>
-                    <th class="p-2 break-words">C.A (30%)</th>
-                    <th class="p-2 break-words">Exam (70%)</th>
+                    <th class="p-2 break-words">{% if is_early_year_class %}Test (40%){% else %}C.A (30%){% endif %}</th>
+                    <th class="p-2 break-words">{% if is_early_year_class %}Exam (60%){% else %}Exam (70%){% endif %}</th>
                     <th class="p-2 break-words">Total (100%)</th>
                     <th class="p-2 break-words">Cumulative</th>
                     <th class="p-2 break-words">Grade</th>

@@ -4529,6 +4529,7 @@ def _report_card_context(student, term, published):
         'term': term,
         'session': session,
         'classroom': classroom,
+        'is_early_year_class': bool(classroom and classroom.uses_early_year_scoring),
         'results': results,
         'subject_rows': subject_rows,
         'total_score': total_score,
@@ -4639,6 +4640,8 @@ def _result_upload_redirect(context):
 
 
 def _class_uses_cbt_scores(classroom, term):
+    if classroom and classroom.uses_early_year_scoring:
+        return False
     if not is_cbt_eligible_class(classroom) or not term:
         return True
     return ClassResultStatus.objects.filter(
@@ -4659,6 +4662,9 @@ def results_uploads_view(request):
         Subject.objects.filter(classroomsubject__class_room=selected_class).distinct()
     ).order_by('name') if selected_class else Subject.objects.none()
     is_split_class = is_cbt_eligible_class(selected_class)
+    is_early_year_class = bool(selected_class and selected_class.uses_early_year_scoring)
+    ca_max = 40 if is_early_year_class else 30
+    manual_exam_max = 60 if is_early_year_class else 70
     result_status = ClassResultStatus.objects.filter(
         classroom=selected_class, term=selected_term,
     ).first() if selected_class and selected_term else None
@@ -4699,7 +4705,10 @@ def results_uploads_view(request):
                         result.cbt_obj = cbt_scores.get(result.student_id, {}).get(
                             result.subject_id, Decimal('0'),
                         )
-                    result.save(use_cbt_scores=result_status.use_cbt_scores)
+                    result.save(
+                        use_cbt_scores=result_status.use_cbt_scores,
+                        score_classroom=selected_class,
+                    )
 
             log_security_action(request, 'SCORE_MODIFIED', f'{selected_class.name} - {selected_term.term_name} scoring mode', {
                 'before': {'use_cbt_scores': not result_status.use_cbt_scores},
@@ -4724,9 +4733,11 @@ def results_uploads_view(request):
         for student in context['students']:
             for subject in subjects:
                 try:
-                    ca_score = max(0, min(30, float(request.POST.get(f'ca_{student.pk}_{subject.pk}', 0) or 0)))
-                    if is_split_class and not cbt_enabled:
-                        exam_score = max(0, min(70, float(request.POST.get(f'manual_exam_{student.pk}_{subject.pk}', 0) or 0)))
+                    ca_score = max(0, min(ca_max, float(request.POST.get(f'ca_{student.pk}_{subject.pk}', 0) or 0)))
+                    if is_early_year_class:
+                        exam_score = max(0, min(manual_exam_max, float(request.POST.get(f'manual_exam_{student.pk}_{subject.pk}', 0) or 0)))
+                    elif is_split_class and not cbt_enabled:
+                        exam_score = max(0, min(manual_exam_max, float(request.POST.get(f'manual_exam_{student.pk}_{subject.pk}', 0) or 0)))
                     else:
                         theory_max = subject.max_theory if is_split_class else 40
                         exam_score = max(0, min(theory_max, float(request.POST.get(f'theory_{student.pk}_{subject.pk}', 0) or 0)))
@@ -4741,13 +4752,19 @@ def results_uploads_view(request):
                         student=student, term=selected_term, subject=subject,
                     )
                     result.continuous_assessment = scores[(student.pk, subject.pk)][0]
-                    if is_split_class and not cbt_enabled:
+                    if is_early_year_class:
                         result.manual_exam_score = scores[(student.pk, subject.pk)][1]
-                        result.save(use_cbt_scores=False)
+                        result.save(use_cbt_scores=False, score_classroom=selected_class)
+                    elif is_split_class and not cbt_enabled:
+                        result.manual_exam_score = scores[(student.pk, subject.pk)][1]
+                        result.save(use_cbt_scores=False, score_classroom=selected_class)
                     else:
                         result.theory = scores[(student.pk, subject.pk)][1]
                         result.cbt_obj = cbt_scores.get(student.pk, {}).get(subject.pk, Decimal('0'))
-                        result.save(use_cbt_scores=cbt_enabled if is_split_class else True)
+                        result.save(
+                            use_cbt_scores=cbt_enabled if is_split_class else True,
+                            score_classroom=selected_class,
+                        )
         log_security_action(request, 'SCORE_MODIFIED', f'{selected_class.name} - {selected_term.term_name} {selected_term.session.name}', {
             'before': {},
             'after': {'students_updated': context['students'].count(), 'subjects_updated': subjects.count()},
@@ -4782,6 +4799,9 @@ def results_uploads_view(request):
         'subjects': subjects,
         'results': results,
         'is_split_class': is_split_class,
+        'is_early_year_class': is_early_year_class,
+        'ca_max': ca_max,
+        'manual_exam_max': manual_exam_max,
         'cbt_enabled': cbt_enabled,
         'is_admin_viewer': is_admin_user(request.user),
         'cbt_scores': cbt_scores,
@@ -4938,8 +4958,11 @@ def result_entry_view(request, student_pk):
     term = AcademicTerm.objects.filter(is_active=True).first()
     if not teacher or not term:
         return redirect('dashboard')
-    subjects = valid_subjects(Subject.objects.filter(class_subjects__class_room=student.current_class).distinct()).order_by('name')
+    subjects = valid_subjects(Subject.objects.filter(classroomsubject__class_room=student.current_class).distinct()).order_by('name')
     is_split_class = is_cbt_eligible_class(student.current_class)
+    is_early_year_class = bool(student.current_class and student.current_class.uses_early_year_scoring)
+    ca_max = 40 if is_early_year_class else 30
+    manual_exam_max = 60 if is_early_year_class else 70
     cbt_enabled = is_split_class and _class_uses_cbt_scores(student.current_class, term)
     cbt_scores = _cbt_objective_scores([student], subjects, student.current_class, term)
     if request.method == 'POST':
@@ -4948,9 +4971,9 @@ def result_entry_view(request, student_pk):
             return redirect('result_entry', student_pk=student.pk)
         for subject in subjects:
             try:
-                ca = max(0, min(30, float(request.POST.get(f'ca_{subject.pk}', 0))))
+                ca = max(0, min(ca_max, float(request.POST.get(f'ca_{subject.pk}', 0))))
                 score_limit = (
-                    70 if is_split_class and not cbt_enabled
+                    manual_exam_max if is_early_year_class or (is_split_class and not cbt_enabled)
                     else (20 if subject.name.lower() in ('mathematics', 'english') else 30)
                     if is_split_class else 40
                 )
@@ -4960,19 +4983,22 @@ def result_entry_view(request, student_pk):
                 return redirect('result_entry', student_pk=student.pk)
             result, _ = SubjectResult.objects.get_or_create(student=student, term=term, subject=subject)
             result.continuous_assessment = ca
-            if is_split_class and not cbt_enabled:
+            if is_early_year_class:
                 result.manual_exam_score = exam_score
-                result.save(use_cbt_scores=False)
+                result.save(use_cbt_scores=False, score_classroom=student.current_class)
+            elif is_split_class and not cbt_enabled:
+                result.manual_exam_score = exam_score
+                result.save(use_cbt_scores=False, score_classroom=student.current_class)
             else:
                 result.cbt_obj = cbt_scores.get(student.pk, {}).get(subject.pk, Decimal('0'))
                 result.theory = exam_score
-                result.save(use_cbt_scores=True)
+                result.save(use_cbt_scores=True, score_classroom=student.current_class)
         messages.success(request, 'Results saved successfully.')
         return redirect('report_card', student_pk=student.pk)
     results = {result.subject_id: result for result in SubjectResult.objects.filter(student=student, term=term)}
     for subject in subjects:
         result = results.get(subject.pk) or SubjectResult(student=student, term=term, subject=subject)
-        if is_split_class and not cbt_enabled:
+        if is_early_year_class or (is_split_class and not cbt_enabled):
             result.exam_total = result.manual_exam_score
         else:
             result.cbt_obj = cbt_scores.get(student.pk, {}).get(subject.pk, Decimal('0'))
@@ -4984,6 +5010,9 @@ def result_entry_view(request, student_pk):
         'term': term,
         'subjects': subjects,
         'is_split_class': is_split_class,
+        'is_early_year_class': is_early_year_class,
+        'ca_max': ca_max,
+        'manual_exam_max': manual_exam_max,
         'cbt_enabled': cbt_enabled,
     })
 
@@ -5270,14 +5299,17 @@ def ca_result_entry_view(request, student_pk):
     student, term = _result_entry_student(request, student_pk)
     if not student or not term:
         return redirect('dashboard')
-    subjects = valid_subjects(Subject.objects.filter(classroomsubject__class_room=student.current_class).distinct()).order_by('name')
+    score_classroom = historical_classroom(student, term) or student.current_class
+    is_early_year_class = bool(score_classroom and score_classroom.uses_early_year_scoring)
+    ca_max = 40 if is_early_year_class else 30
+    subjects = valid_subjects(Subject.objects.filter(classroomsubject__class_room=score_classroom).distinct()).order_by('name')
     if request.method == 'POST':
         use_cbt_scores = _class_uses_cbt_scores(student.current_class, term)
         cbt_enabled = is_cbt_eligible_class(student.current_class) and use_cbt_scores
         cbt_scores = _cbt_objective_scores([student], subjects, student.current_class, term) if cbt_enabled else {}
         for subject in subjects:
             try:
-                ca = max(0, min(30, float(request.POST.get(f'ca_{subject.pk}', 0))))
+                ca = max(0, min(ca_max, float(request.POST.get(f'ca_{subject.pk}', 0))))
             except (TypeError, ValueError):
                 messages.error(request, 'Scores must be valid numbers.')
                 return redirect('ca_result_entry', student_pk=student.pk)
@@ -5285,13 +5317,19 @@ def ca_result_entry_view(request, student_pk):
             result.continuous_assessment = ca
             if cbt_enabled:
                 result.cbt_obj = cbt_scores.get(student.pk, {}).get(subject.pk, Decimal('0'))
-            result.save(use_cbt_scores=use_cbt_scores)
+            result.save(use_cbt_scores=use_cbt_scores, score_classroom=score_classroom)
         messages.success(request, 'CA scores saved successfully.')
         return redirect(f'{reverse("ca_result_entry", args=[student.pk])}?term={term.pk}')
     results = {result.subject_id: result for result in SubjectResult.objects.filter(student=student, term=term)}
     for subject in subjects:
         subject.current_result = results.get(subject.pk) or SubjectResult(student=student, term=term, subject=subject)
-    return render(request, 'portal/ca_result_entry.html', {'student': student, 'term': term, 'subjects': subjects})
+    return render(request, 'portal/ca_result_entry.html', {
+        'student': student,
+        'term': term,
+        'subjects': subjects,
+        'is_early_year_class': is_early_year_class,
+        'ca_max': ca_max,
+    })
 
 
 @login_required(login_url='login')
@@ -5309,6 +5347,7 @@ def ca_bulk_entry_view(request):
         Subject.objects.filter(classroomsubject__class_room=selected_class).distinct()
     ).order_by('name')
     students = students_in_term_classroom(selected_term, selected_class)
+    ca_max = 40 if selected_class.uses_early_year_scoring else 30
     if request.method == 'POST':
         if results_are_locked(selected_class, selected_term):
             messages.error(request, 'Cannot edit scores or comments while results are published or approved. Please unpublish and disapprove the broadsheet first.')
@@ -5318,9 +5357,9 @@ def ca_bulk_entry_view(request):
             for subject in subjects:
                 raw_score = request.POST.get(f'ca_{student.pk}_{subject.pk}', '0')
                 try:
-                    scores[(student.pk, subject.pk)] = max(0, min(30, float(raw_score or 0)))
+                    scores[(student.pk, subject.pk)] = max(0, min(ca_max, float(raw_score or 0)))
                 except (TypeError, ValueError):
-                    messages.error(request, 'Scores must be valid numbers between 0 and 30.')
+                    messages.error(request, f'Scores must be valid numbers between 0 and {ca_max}.')
                     return redirect(request.get_full_path())
         with transaction.atomic():
             use_cbt_scores = _class_uses_cbt_scores(selected_class, selected_term)
@@ -5336,7 +5375,7 @@ def ca_bulk_entry_view(request):
                     result.continuous_assessment = scores[(student.pk, subject.pk)]
                     if cbt_enabled:
                         result.cbt_obj = cbt_scores.get(student.pk, {}).get(subject.pk, Decimal('0'))
-                    result.save(use_cbt_scores=use_cbt_scores)
+                    result.save(use_cbt_scores=use_cbt_scores, score_classroom=selected_class)
         log_security_action(request, 'SCORE_MODIFIED', f'{selected_class.name} - {selected_term.term_name} {selected_term.session.name}', {
             'before': {},
             'after': {'students_updated': students.count(), 'subjects_updated': subjects.count()},
@@ -5354,6 +5393,8 @@ def ca_bulk_entry_view(request):
         'subjects': subjects,
         'students': students,
         'results': results,
+        'ca_max': ca_max,
+        'is_early_year_class': selected_class.uses_early_year_scoring,
     })
     return render(request, 'portal/ca_bulk_entry.html', context)
 
@@ -5371,7 +5412,10 @@ def exam_result_entry_view(request, student_pk):
     student, term = _result_entry_student(request, student_pk)
     if not student or not term:
         return redirect('dashboard')
-    subjects = valid_subjects(Subject.objects.filter(class_subjects__class_room=student.current_class).distinct()).order_by('name')
+    score_classroom = historical_classroom(student, term) or student.current_class
+    is_early_year_class = bool(score_classroom and score_classroom.uses_early_year_scoring)
+    exam_max = 60 if is_early_year_class else 40
+    subjects = valid_subjects(Subject.objects.filter(classroomsubject__class_room=score_classroom).distinct()).order_by('name')
     if request.method == 'POST':
         if results_are_locked(historical_classroom(student, term), term):
             messages.error(request, 'Cannot edit scores or comments while results are published or approved. Please unpublish and disapprove the broadsheet first.')
@@ -5381,27 +5425,40 @@ def exam_result_entry_view(request, student_pk):
             return redirect(f'{reverse("exam_result_entry", args=[student.pk])}?term={term.pk}')
         for subject in subjects:
             try:
-                theory = max(0, min(40, float(request.POST.get(f'theory_{subject.pk}', 0))))
+                theory = max(0, min(exam_max, float(request.POST.get(f'theory_{subject.pk}', 0))))
             except (TypeError, ValueError):
                 messages.error(request, 'Scores must be valid numbers.')
                 return redirect('exam_result_entry', student_pk=student.pk)
-            attempt = CBTAttempt.objects.filter(exam__subject=subject, exam__classroom=student.current_class, exam__term=term, student=student, status='submitted').order_by('-submitted_at').first()
+            attempt = CBTAttempt.objects.filter(exam__subject=subject, exam__classroom=score_classroom, exam__term=term, student=student, status='submitted').order_by('-submitted_at').first() if not is_early_year_class else None
             obj = attempt.score * 30 / attempt.exam.questions.count() if attempt and attempt.exam.questions.count() else 0
             result, _ = SubjectResult.objects.get_or_create(student=student, term=term, subject=subject)
-            result.cbt_obj = obj
-            result.theory = theory
-            result.save()
+            if is_early_year_class:
+                result.manual_exam_score = theory
+                result.save(use_cbt_scores=False, score_classroom=score_classroom)
+            else:
+                result.cbt_obj = obj
+                result.theory = theory
+                result.save(score_classroom=score_classroom)
         messages.success(request, 'Exam scores saved successfully.')
         return redirect('report_card', student_pk=student.pk)
     results = {result.subject_id: result for result in SubjectResult.objects.filter(student=student, term=term)}
     for subject in subjects:
         result = results.get(subject.pk) or SubjectResult(student=student, term=term, subject=subject)
-        attempt = CBTAttempt.objects.filter(exam__subject=subject, exam__classroom=student.current_class, exam__term=term, student=student, status='submitted').order_by('-submitted_at').first()
+        attempt = CBTAttempt.objects.filter(exam__subject=subject, exam__classroom=score_classroom, exam__term=term, student=student, status='submitted').order_by('-submitted_at').first() if not is_early_year_class else None
         result.cbt_obj = Decimal(attempt.score * 30 / attempt.exam.questions.count()) if attempt and attempt.exam.questions.count() else Decimal('0')
-        result.exam_total = result.cbt_obj + result.theory
+        if is_early_year_class:
+            result.exam_total = result.manual_exam_score
+        else:
+            result.exam_total = result.cbt_obj + result.theory
         result.total = result.continuous_assessment + result.exam_total
         subject.current_result = result
-    return render(request, 'portal/exam_result_entry.html', {'student': student, 'term': term, 'subjects': subjects})
+    return render(request, 'portal/exam_result_entry.html', {
+        'student': student,
+        'term': term,
+        'subjects': subjects,
+        'is_early_year_class': is_early_year_class,
+        'exam_max': exam_max,
+    })
 
 
 @login_required(login_url='login')
